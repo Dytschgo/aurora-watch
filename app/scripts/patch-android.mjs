@@ -26,4 +26,11 @@ for (const dir of fs.readdirSync(res).filter((d) => d.startsWith('mipmap-'))) {
     if (fs.existsSync(f)) fs.copyFileSync(icon, f);
   }
 }
-console.log('patched android project');
+// Version: name from package.json, code from the CI run number so every build can update the last one.
+const gradlePath = path.join(app, 'android', 'app', 'build.gradle');
+const pkg = JSON.parse(fs.readFileSync(path.join(app, 'package.json'), 'utf8'));
+const code = Number(process.env.VERSION_CODE) || 1;
+let g = fs.readFileSync(gradlePath, 'utf8');
+g = g.replace(/versionCode\s+\d+/, `versionCode ${code}`).replace(/versionName\s+"[^"]*"/, `versionName "${pkg.version}"`);
+fs.writeFileSync(gradlePath, g);
+console.log('patched android project', pkg.version, code);

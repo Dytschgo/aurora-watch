@@ -35,15 +35,29 @@ jobs:
       - name: Android project
         run: |
           npx cap add android
-          node scripts/patch-android.mjs
+          VERSION_CODE=${{ github.run_number }} node scripts/patch-android.mjs
           npx cap sync android
+      # Signed with one fixed release key (repo secrets), so each new APK installs as an update.
+      # Forks without the secrets get a debug-signed build instead.
       - name: Build APK
         working-directory: app/android
-        run: ./gradlew assembleDebug --no-daemon
-      - name: Name APK
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
-          V=$(node -p "require('./package.json').version")
-          cp android/app/build/outputs/apk/debug/app-debug.apk "AuroraWatch-$V.apk"
+          V=$(node -p "require('../package.json').version")
+          if [ -n "$KS_B64" ]; then
+            ./gradlew assembleRelease --no-daemon
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+            "$BT/zipalign" -f -p 4 app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/aligned.apk"
+            "$BT/apksigner" sign --ks "$RUNNER_TEMP/release.jks" --ks-key-alias aurorawatch --ks-pass env:KS_PASS --key-pass env:KS_PASS               --out "../AuroraWatch-$V.apk" "$RUNNER_TEMP/aligned.apk"
+            "$BT/apksigner" verify --print-certs "../AuroraWatch-$V.apk" | head -3
+            rm -f "$RUNNER_TEMP/release.jks"
+          else
+            ./gradlew assembleDebug --no-daemon
+            cp app/build/outputs/apk/debug/app-debug.apk "../AuroraWatch-$V.apk"
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: AuroraWatch-apk
