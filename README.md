@@ -27,10 +27,10 @@ The forecast and the camera guide come as one app. When the forecast shows a vie
 # SDK
 npm --prefix sdk test && npm --prefix sdk run build
 
-# Site, served locally with live forecast and routing requests
+# Site, served locally with live forecasts
 python tools/serve.py site 8080 0
 
-# Chase forecast and road-window rules
+# Chase forecast and map-link rules
 node --test tools/test-chase.mjs
 ```
 
@@ -48,12 +48,7 @@ node tools/build-weather.mjs site    # hourly forecasts, cloud map, coastlines
 - NOAA SWPC: OVATION aurora, Kp, solar wind and alerts.
 - Open-Meteo: forecasts from two models.
 - Natural Earth: coastlines (public domain).
-- Clear Sky Chase (Tromsø pilot): MET Norway's Nordic and MEPS forecasts and Statens vegvesen road times. Open the planner from Simple or visit `#chase`.
-
-Chase is currently a local pilot. The routing integration uses the documented
-open example endpoint for testing. Production routing requires registered access
-to the [Statens vegvesen routing service](https://dataut.vegvesen.no/en/dataset/ruteplandata-bil)
-and a server-side integration to keep those credentials private.
+- Clear Sky Chase (Tromsø pilot): MET Norway's Nordic and MEPS forecasts. Open the planner from Simple or visit `#chase`. Each suitable spot shows the forecast viewing window and opens driving directions in Google Maps. Use Maps for travel time and Vegvesen for road status.
 
 ## Releases
 

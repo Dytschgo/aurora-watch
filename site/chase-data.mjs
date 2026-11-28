@@ -15,7 +15,6 @@ const MEPS = {
     fog: 'fog_area_fraction'
   }
 };
-const ROUTING = 'https://www.vegvesen.no/ws/no/vegvesen/ruteplan/routingservice_v3_0/open/routingservice/api/Route/best';
 const HOUR = 3600e3;
 const MINUTE = 60e3;
 const rad = x => x * Math.PI / 180;
@@ -53,7 +52,7 @@ export const inPilot = loc => Boolean(loc && distanceKm(loc, PILOT) <= PILOT.rad
 
 export function directionsUrl(spot, origin) {
   const q = new URLSearchParams({
-    api: '1', travelmode: 'driving', origin: `${origin.lat},${origin.lon}`,
+    api: '1', travelmode: 'driving', avoid: 'ferries', origin: `${origin.lat},${origin.lon}`,
     destination: `${spot.lat},${spot.lon}`
   });
   return `https://www.google.com/maps/dir/?${q}`;
@@ -210,54 +209,4 @@ export async function loadSky(loc, refresh = false) {
   return { nordic, meps };
 }
 
-export function parseRoute(body, origin, spot, departAt = null) {
-  const data = JSON.parse(body);
-  if (!Array.isArray(data.routes) || data.externalApiStatus) throw new Error('Invalid road response');
-  const candidates = data.routes.flatMap(route => {
-    const stats = route.statistic;
-    if (!stats || !Number.isFinite(stats.totalTime) || stats.totalTime < 0 || route.isObstructed !== false
-      || !Number.isFinite(stats.totalLength) || stats.totalLength < 0 || stats.ferryCount == null
-      || Number(stats.ferryCount) !== 0 || !Array.isArray(route.features) || route.features.some(f => f.properties?.isOutsideOfNorway)) return [];
-    const segments = route.features.filter(f => f.geometry?.type === 'LineString' && f.geometry.coordinates?.length);
-    const first = segments[0]?.geometry.coordinates[0];
-    const last = segments.at(-1)?.geometry.coordinates.at(-1);
-    const near = (point, target) => Array.isArray(point) && distanceKm({ lon: point[0], lat: point[1] }, target) < 0.25;
-    const tooClose = distanceKm(origin, spot) < 0.15 && stats.totalLength < 150;
-    if (!tooClose && (!near(first, origin) || !near(last, spot))) return [];
-    // A successful response alone does not mean the service honored StartTime.
-    const reportedStart = Date.parse(stats.arrivalTimeWithDelays) - stats.totalTime * MINUTE;
-    if (departAt != null && !(Math.abs(reportedStart - departAt) < MINUTE)) return [];
-    const steps = route.features.map(feature => {
-      const text = feature.properties?.maneuverText;
-      return typeof text === 'string' ? text.replace(/\{[^}]*\}/g, '').trim() : '';
-    }).filter(Boolean);
-    if (!steps.length) return [];
-    return [{ minutes: Math.max(1, Math.ceil(stats.totalTime)), km: stats.totalLength / 1000, steps, departAt }];
-  }).sort((a, b) => a.minutes - b.minutes);
-  return candidates[0] || {
-    reason: data.routes.some(route => route.isObstructed || Number(route.statistic?.ferryCount) > 0) ? 'restricted' : 'no-route'
-  };
-}
-
-const osloDateTime = new Intl.DateTimeFormat('en-GB', {
-  timeZone: PILOT.tz, year: 'numeric', month: '2-digit', day: '2-digit',
-  hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23'
-});
-
-export function loadRoad(origin, spot, { refresh = false, departAt = null } = {}) {
-  const coords = point => `${Number(point.lon.toFixed(4))},${Number(point.lat.toFixed(4))}`;
-  const q = new URLSearchParams({
-    InputSRS: 'EPSG_4326', OutputSRS: 'EPSG_4326', Stops: `${coords(origin)};${coords(spot)}`,
-    IncludeObstructedRoutes: 'false', ReturnFields: 'Geometry', Lang: 'English'
-  });
-  if (departAt != null) {
-    const parts = Object.fromEntries(osloDateTime.formatToParts(departAt).map(part => [part.type, part.value]));
-    q.set('StartTime', `${parts.year}${parts.month}${parts.day}${parts.hour}${parts.minute}${parts.second}`);
-  }
-  return cached(`v2.road.${coords(origin)}.${spot.id}.${departAt ?? 'now'}`, async () => (
-    parseRoute(await fetchResponse(`${ROUTING}?${q}`), origin, spot, departAt)
-  ), 5 * MINUTE, refresh);
-}
-
 export const MAX_WEATHER_AGE = 2 * HOUR;
-export const MAX_ROUTE_AGE = 15 * MINUTE;

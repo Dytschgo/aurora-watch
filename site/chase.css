@@ -4,22 +4,16 @@
 .cs-from, .cs-sub, .cs-word, .cs-aurora, .cs-when, .cs-card p, .cs-out p { margin: 0; }
 .cs-from, .cs-aurora { color: var(--muted); }
 .cs-word { font: 700 clamp(1.55rem, 7vw, 2.15rem)/1.12 var(--font-display); text-wrap: balance; }
-.chase[data-decision="go"] .cs-word { color: var(--go); }
+.chase[data-decision="clearer"] .cs-word { color: var(--go); }
 .cs-sub { margin-block-start: 5px; }
-.cs-budget { min-inline-size: 0; border: 0; padding: 0; margin: 0; }
-.cs-budget legend { margin-block-end: 4px; color: var(--muted); font-size: .88rem; }
-.cs-budget-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
-.cs-budget label { position: relative; display: grid; place-items: center; min-block-size: 44px; border: 1px solid var(--line); border-radius: 999px; cursor: pointer; font: 600 .92rem var(--font-data); }
-.cs-budget label:has(:checked) { background: var(--surface-2); border-color: var(--accent); }
-.cs-budget input { position: absolute; opacity: 0; inline-size: 100%; block-size: 100%; margin: 0; cursor: pointer; }
 .cs-checks { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; }
 .cs-checks button[aria-disabled="true"] { opacity: .65; cursor: default; }
 .cs-control { color: var(--accent); min-block-size: 44px; display: inline-flex; align-items: center; }
 .chase .cs-primary { color: var(--accent-ink); background: var(--accent); border-color: var(--accent); text-decoration: none; }
 .chase .cs-primary:active { background: color-mix(in oklch, var(--accent) 88%, var(--bg)); }
 body.night .chase .cs-primary { color: var(--accent); background: var(--bg); }
-.chase :is(a, button, summary):focus-visible, .cs-budget label:has(:focus-visible) { outline: 3px solid var(--accent); outline-offset: 2px; }
-.chase :is(a, button, summary):active, .cs-budget label:active { background: var(--surface-2); }
+.chase :is(a, button, summary):focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.chase :is(a, button, summary):active { background: var(--surface-2); }
 .chase summary { min-block-size: 44px; padding-block: 10px; cursor: pointer; font-weight: 600; }
 .cs-list, .cs-out { padding: 0; margin: 0; list-style: none; display: grid; gap: 8px; }
 .cs-card { display: grid; min-inline-size: 0; gap: 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); padding: 12px; }
@@ -33,11 +27,8 @@ body.night .chase .cs-primary { color: var(--accent); background: var(--bg); }
 .cs-segment[data-sky="clear"] { background: var(--go); opacity: .65; }
 .cs-segment[data-sky="obscured"] { border: 1px solid var(--muted); }
 .cs-segment:is([data-sky="unknown"], [data-sky="uncertain"], [data-sky="single"]) { background: repeating-linear-gradient(45deg, var(--line) 0 2px, transparent 2px 5px); }
-.cs-segment[data-sky="drive"] { border-block-end: 3px dotted var(--fg); }
 .cs-segment[data-sky="view"] { border: 2px solid var(--fg); }
 .cs-acts { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; }
 .cs-acts a { min-block-size: 44px; display: inline-flex; align-items: center; font-weight: 600; }
-.cs-steps { margin-block: 8px; padding-inline-start: 24px; overflow-wrap: anywhere; }
-.cs-steps li + li { margin-block-start: 4px; }
 .cs-out li { border-block-start: 1px solid var(--line); padding-block: 8px; }
 .cs-pro .tl th[scope="row"] { white-space: normal; min-inline-size: 110px; }

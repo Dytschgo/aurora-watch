@@ -520,15 +520,7 @@ body.night .nearby { background: var(--surface); }
         <p class="cs-word" id="cs-word">Find a clearer sky</p>
         <p class="cs-sub" id="cs-sub"></p>
       </div>
-      <fieldset class="cs-budget" id="cs-budget">
-        <legend>Drive up to</legend>
-        <div class="cs-budget-options">
-          <label><input type="radio" name="cs-budget" value="30">30 min</label>
-          <label><input type="radio" name="cs-budget" value="60" checked>60 min</label>
-          <label><input type="radio" name="cs-budget" value="90">90 min</label>
-        </div>
-      </fieldset>
-      <div class="cs-checks"><button class="btn cs-primary" id="cs-go" type="button" hidden>Show checked directions</button><button class="btn" id="cs-check" type="button">Check nearby skies</button><a class="cs-control" href="https://www.vegvesen.no/trafikk" target="_blank" rel="noopener noreferrer">Check roads</a></div>
+      <div class="cs-checks"><a class="btn cs-primary" id="cs-go" target="_blank" rel="noopener noreferrer" hidden>Open in Google Maps</a><button class="btn" id="cs-check" type="button">Check nearby skies</button><a class="cs-control" href="https://www.vegvesen.no/trafikk" target="_blank" rel="noopener noreferrer">Check roads</a></div>
       <p class="cs-aurora note" id="cs-aurora"></p>
       <details id="cs-compare" open hidden>
         <summary id="cs-compare-label">Compare options</summary>
@@ -536,7 +528,7 @@ body.night .nearby { background: var(--surface); }
         <ol class="cs-list" id="cs-list"></ol>
       </details>
       <details id="cs-dismissed" hidden><summary id="cs-out-label">Ruled out</summary><ul class="cs-out" id="cs-out-list"></ul></details>
-      <p class="note">A drive needs at least 45 min of forecast clear, dark sky after parking and walking. Road times from Statens vegvesen. Recheck before leaving.</p>
+      <p class="note">Check travel time and any ferries in Google Maps. Allow time to park and walk, and check Vegvesen for road closures before leaving.</p>
     </section>
     <section class="card plan" id="s-plan" aria-labelledby="plan-h">
       <div class="plan-head"><h2 id="plan-h">Right now</h2><p class="plan-sub" id="plan-sub"></p><button type="button" class="link-btn" id="plan-jump" hidden>Show this hour below</button></div>
@@ -1782,8 +1774,7 @@ function updateChase() {
   if (!chaseImport) chaseImport = import('./chase-ui.mjs').then(({ initChase }) => {
     chaseView = initChase({
       clockNow: now, sunAltitude: (at, lat, lon) => sunMoon(at, lat, lon).sun,
-      aurora: chaseAurora, readBudget: () => store.get('aw.chaseBudget'),
-      saveBudget: budget => store.set('aw.chaseBudget', budget),
+      aurora: chaseAurora,
       pickOrigin: () => $('city-search').focus()
     });
     chaseView.update(state.loc);

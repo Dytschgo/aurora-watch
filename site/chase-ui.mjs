@@ -13,18 +13,13 @@ const time = stamp => clock.format(stamp);
 const range = (a, b) => `${time(a)}–${time(b)}`;
 const name = row => row.spot?.name || 'Stay here';
 
-function ruleOut(row, budget) {
+function ruleOut(row) {
   switch (row.reason) {
     case 'already-here': return 'This spot is already close to your start.';
     case 'unplowed': return 'Winter parking is unplowed. Check access locally.';
-    case 'route-unknown': return 'A current road time is unavailable.';
-    case 'future-route': return 'Road time could not be verified for the planned departure.';
-    case 'past-departure': return 'The checked departure has passed. Refresh to check again.';
-    case 'start-unknown': return 'The forecast at your start is too uncertain during this window to recommend a drive.';
-    case 'no-route': return 'No usable road route was found.';
-    case 'restricted': return 'Route includes a ferry or a road restriction.';
-    case 'over-budget': return `${row.drive} min by road exceeds your ${budget} min budget.`;
-    case 'short-window': return `Clear until ${time(row.short.end)}. Less than 45 min after arrival.`;
+    case 'offline': return 'Connect and refresh to check this spot.';
+    case 'start-unknown': return 'The forecast at your start is too uncertain to compare during this window.';
+    case 'short-window': return 'The forecast window has less than 45 min of usable clear, dark sky.';
     case 'light': return 'Too light in the next six hours.';
     case 'cloudy': return 'No clear, dark hour in the next six hours.';
     default: return 'Cloud or fog forecasts are missing, old, or disagree.';
@@ -35,23 +30,18 @@ function judgement(plan) {
   if (!navigator.onLine) return ['unknown', 'You’re offline', 'Showing saved checks. Connect and refresh before driving.'];
   const lead = plan.recommendation;
   if (lead?.spot) {
-    const { depart, arrival, leaveBy, end } = lead.window;
-    const close = leaveBy - plan.now < 10 * 60e3 && depart <= plan.now;
-    const departure = depart > plan.now ? `Leave around ${time(depart)}` : 'Leave now';
-    return ['go', close ? `Leave now for ${name(lead)}` : `Clearer skies at ${name(lead)}`,
-      `${departure} to be ready to look around ${time(arrival)}. Estimated latest departure ${time(leaveBy)}. Forecast clear until ${time(end)}.`];
+    const { start, readyBy, end } = lead.window;
+    return ['clearer', `Clearer skies at ${name(lead)}`,
+      `Forecast window ${range(start, end)}. Check the drive time in Maps. Be ready to look by ${time(readyBy)} for 45 min under clear skies.`];
   }
-  if (lead) return ['stay', 'Stay here', `Clear and dark ${range(lead.window.arrival, lead.window.end)} in the forecast.`];
+  if (lead) return ['stay', 'Stay here', `Clear and dark ${range(lead.window.start, lead.window.end)} in the forecast.`];
   if (plan.home.reason === 'unknown-sky' && !plan.home.hours.some(h => ['clear', 'obscured'].includes(h.state))) {
     return ['unknown', 'Can’t compare skies yet', 'The forecast at your start is missing, old, or uncertain. Refresh to recheck.'];
   }
-  if (plan.ruledOut.every(row => ['route-unknown', 'no-route', 'restricted', 'unplowed', 'already-here'].includes(row.reason))) {
-    return ['unknown', 'Drive times unavailable', 'A usable road route is needed to calculate a departure time.'];
-  }
-  if (plan.home.reason === 'light' && plan.ruledOut.every(row => row.reason === 'light' || row.reason === 'unplowed' || row.reason === 'over-budget')) {
+  if (plan.home.reason === 'light' && plan.ruledOut.every(row => ['light', 'unplowed', 'already-here'].includes(row.reason))) {
     return ['none', 'Chase starts at dark', 'The sky stays too light in the next six hours.'];
   }
-  return ['none', 'No worthwhile chase', `No checked spot within ${plan.budget} min has a clear, dark window lasting 45 min after arrival.`];
+  return ['none', 'No clear window found', 'No checked spot has at least 45 min of forecast clear, dark sky in the next six hours.'];
 }
 
 function track(row, now) {
@@ -59,15 +49,14 @@ function track(row, now) {
   const segment = (state, start, end) => pct(start) >= pct(end) ? '' :
     `<span class="cs-segment" data-sky="${state}" style="inset-inline:${pct(start).toFixed(2)}% ${(100 - pct(end)).toFixed(2)}%"></span>`;
   const w = row.window;
-  return `<div class="cs-track" aria-hidden="true">${row.hours.map(h => segment(h.state, h.t, h.t + H)).join('')}${w ? segment('drive', w.depart, w.arrival) + segment('view', w.arrival, w.end) : ''}</div>`;
+  return `<div class="cs-track" aria-hidden="true">${row.hours.map(h => segment(h.state, h.t, h.t + H)).join('')}${w ? segment('view', w.start, w.end) : ''}</div>`;
 }
 
-function timing(row, plan) {
+function timing(row) {
   const w = row.window;
-  if (!w) return ruleOut(row, plan.budget);
-  if (!row.spot) return `Clear and dark ${range(w.arrival, w.end)} · ${w.viewingMinutes} min here.`;
-  const departure = w.depart > plan.now ? `Leave around ${time(w.depart)}` : 'Leave now';
-  return `${departure} to be ready to look around ${time(w.arrival)}. <strong>Estimated latest departure ${time(w.leaveBy)}.</strong> Forecast clear until ${time(w.end)}.`;
+  if (!w) return ruleOut(row);
+  if (!row.spot) return `Clear and dark ${range(w.start, w.end)} · ${w.viewingMinutes} min here.`;
+  return `Clear and dark ${range(w.start, w.end)}. <strong>Be ready to look by ${time(w.readyBy)}</strong> for 45 min under clear skies.`;
 }
 
 function freshness(row, now) {
@@ -78,8 +67,7 @@ function freshness(row, now) {
   const stamps = [
     row.cloudIssued && `MET Nordic run ${time(row.cloudIssued)} (${age(row.cloudIssued)})`,
     row.layersIssued && `MEPS run ${time(row.layersIssued)} (${age(row.layersIssued)})`,
-    row.road?.checked && `road checked ${age(row.road.checked)}`,
-    (row.forecastFallback || row.road?.fallback) && 'Saved check'
+    row.forecastFallback && 'Saved check'
   ].filter(Boolean);
   return stamps.length ? stamps.join(' · ') : 'Source times unavailable';
 }
@@ -91,27 +79,21 @@ function spotCard(row, plan) {
   const readings = h ? `Cloud ${percent(h.cloud)}${sky ? ` · low ${percent(sky.low)} · mid ${percent(sky.mid)} · high ${percent(sky.high)} · fog ${percent(sky.fog)}` : ''}` +
     (h.precip == null ? '' : ` · ${h.precip < .1 ? 'Dry forecast' : `${h.precip.toFixed(1)} mm precipitation`}`) : '';
   return `<li class="cs-card" data-best="${lead}" data-spot="${esc(row.id)}">
-    <div class="cs-card-head"><h3>${esc(name(row))}${lead ? '<span class="cs-best">✓ Best</span>' : ''}</h3><span class="num">${s ? `${row.drive} min drive · ${s.walkMinutes} min on foot` : '0 min'}</span></div>
-    <p class="cs-when">${timing(row, plan)}</p>
+    <div class="cs-card-head"><h3>${esc(name(row))}${lead ? '<span class="cs-best">✓ Best</span>' : ''}</h3>${s ? `<span class="num">Allow ${s.walkMinutes} min to park and walk</span>` : ''}</div>
+    <p class="cs-when">${timing(row)}</p>
     ${track(row, plan.now)}
-    ${w ? `<p class="note">At ${time(w.arrival)} · ${esc(readings)}</p>` : ''}
-    ${s ? `<details id="cs-route-${row.id}" data-spot-detail="${row.id}-route">
-      <summary>Checked directions</summary>
-      <p class="note">${row.road.departAt == null ? 'Road time checked for leaving now.' : `Road time checked for ${time(row.road.departAt)}.`} Recheck if you change your departure.</p>
-      <ol class="cs-steps">${row.road.steps.map(step => `<li>${esc(step)}</li>`).join('')}</ol>
-      <div class="cs-acts">${external('Compare in Google Maps', directionsUrl(s, plan.home.point))} ${external('Road status', ROAD_STATUS)} ${s.camera ? external(s.camera.label, s.camera.url) : ''}</div>
-      <p class="note">Google Maps may choose another route. Recheck the ETA before leaving.</p>
-    </details>` : ''}
+    ${w ? `<p class="note">At ${time(w.start)} · ${esc(readings)}</p>` : ''}
+    ${s ? `<div class="cs-acts">${external('Open in Google Maps', directionsUrl(s, plan.home.point))} ${external('Road status', ROAD_STATUS)} ${s.camera ? external(s.camera.label, s.camera.url) : ''}</div>` : ''}
     <p class="note">${esc(freshness(row, plan.now))}</p>
     <details data-spot-detail="${row.id}"><summary>${s ? 'Spot details' : 'Forecast details'}</summary>
-      ${s ? `<p>${esc(s.access)} Allow ${s.walkMinutes} min to park and walk. ${external('Access guide', s.source)}</p><p class="note num">${s.lat.toFixed(4)}, ${s.lon.toFixed(4)}</p>` : ''}
+      ${s ? `<p>${esc(s.access)} ${external('Access guide', s.source)}</p><p class="note num">${s.lat.toFixed(4)}, ${s.lon.toFixed(4)}</p>` : ''}
       <p class="note">Cloud and fog are forecast from hourly samples. Small gaps can move between updates.</p>
     </details>
   </li>`;
 }
 
 function ruledOut(row, plan) {
-  return `<li><strong>${esc(name(row))}</strong><p>${esc(ruleOut(row, plan.budget))}</p><p class="note">${esc(freshness(row, plan.now))}</p>
+  return `<li><strong>${esc(name(row))}</strong><p>${esc(ruleOut(row))}</p><p class="note">${esc(freshness(row, plan.now))}</p>
     <p class="note">${external('Access guide', row.spot.source)} · ${external('Road status', ROAD_STATUS)}</p></li>`;
 }
 
@@ -123,17 +105,14 @@ function proTable(plan) {
   </table>`;
 }
 
-export function initChase({ clockNow, sunAltitude, aurora, readBudget, saveBudget, pickOrigin }) {
+export function initChase({ clockNow, sunAltitude, aurora, pickOrigin }) {
   const $ = id => document.getElementById(id);
   const card = $('chase');
   const links = [...document.querySelectorAll('[data-chase-link]')];
   const compare = $('cs-compare');
-  let budget = [30, 60, 90].includes(readBudget()) ? readBudget() : 60;
   let loc, data, pending = false, started = false, revision = 0, lastKey = '';
-  let activeSpotId = null;
   let progressText = '';
   let checkedMinute = null, lastDecision = null, rendered = '', renderedOut = '';
-  card.querySelector(`input[value="${budget}"]`).checked = true;
 
   function write(id, value) {
     const node = $(id);
@@ -144,8 +123,8 @@ export function initChase({ clockNow, sunAltitude, aurora, readBudget, saveBudge
     if (!inPilot(loc)) return;
     const now = clockNow();
     const minute = Math.floor(now / 60000);
-    const plan = data && planChase(data, { now, budget, altitude: sunAltitude, offline: !navigator.onLine });
-    const outlook = aurora(plan?.recommendation?.window.arrival ?? now, loc);
+    const plan = data && planChase(data, { now, altitude: sunAltitude, offline: !navigator.onLine });
+    const outlook = aurora(plan?.recommendation?.window.start ?? now, loc);
     write('cs-aurora', outlook);
     if (!force && checkedMinute === minute) return;
     checkedMinute = minute;
@@ -153,17 +132,19 @@ export function initChase({ clockNow, sunAltitude, aurora, readBudget, saveBudge
     $('cs-check').setAttribute('aria-disabled', String(pending));
     write('cs-check', pending ? 'Checking…' : started ? 'Refresh chase' : 'Check nearby skies');
     const [decision, title, detail] = pending
-      ? ['loading', 'Checking nearby skies…', progressText || 'Fetching hourly clouds and road times.']
+      ? ['loading', 'Checking nearby skies…', progressText || 'Fetching hourly cloud and fog forecasts.']
       : plan ? judgement(plan) : started
-        ? ['unknown', 'Chase data unavailable', 'Refresh to check MET Norway forecasts and road times.']
+        ? ['unknown', 'Chase data unavailable', 'Refresh to check MET Norway forecasts.']
         : ['idle', 'Find a clearer sky', 'Compare staying here with nearby viewing spots.'];
     card.dataset.decision = decision;
     write('cs-word', title);
     write('cs-sub', detail);
     const go = $('cs-go');
-    activeSpotId = pending ? null : plan?.recommendation?.spot?.id ?? null;
-    if (!activeSpotId && document.activeElement === go) $('cs-check').focus();
-    go.hidden = !activeSpotId;
+    const activeSpot = !pending && plan?.recommendation?.spot;
+    if (!activeSpot && document.activeElement === go) $('cs-check').focus();
+    go.hidden = !activeSpot;
+    if (activeSpot) go.href = directionsUrl(activeSpot, plan.home.point);
+    else go.removeAttribute('href');
     const display = Boolean(plan && !pending);
     compare.hidden = !display;
     $('cs-dismissed').hidden = !display || !plan.ruledOut.length;
@@ -171,7 +152,7 @@ export function initChase({ clockNow, sunAltitude, aurora, readBudget, saveBudge
     $('cs-pro-note').hidden = display;
     const shortcut = $('s-chase');
     shortcut.hidden = !display || !plan.recommendation?.spot;
-    if (!shortcut.hidden) write('s-chase', `Clearer sky ${plan.recommendation.drive} min away · ${name(plan.recommendation)}`);
+    if (!shortcut.hidden) write('s-chase', `Clearer sky · ${name(plan.recommendation)}`);
     if (!display) return;
     const proposal = [plan.home, ...plan.ranked];
     write('cs-compare-label', `Compare ${proposal.length} ${proposal.length === 1 ? 'option' : 'options'}`);
@@ -212,9 +193,9 @@ export function initChase({ clockNow, sunAltitude, aurora, readBudget, saveBudge
     progressText = '';
     paint(true);
     try {
-      const next = await loadChase(loc, { refresh: force, clockNow, altitude: sunAltitude, onProgress: (checked, total) => {
+      const next = await loadChase(loc, { refresh: force, onProgress: (checked, total) => {
         if (own !== revision || checked >= total) return;
-        progressText = `Checked ${checked} of ${total} locations. Checking the remaining forecasts and routes.`;
+        progressText = `Checked ${checked} of ${total} sky forecasts.`;
         write('cs-sub', progressText);
       } });
       if (own === revision) data = next;
@@ -228,19 +209,7 @@ export function initChase({ clockNow, sunAltitude, aurora, readBudget, saveBudge
     }
   }
   $('cs-check').addEventListener('click', () => check(started));
-  $('cs-go').addEventListener('click', () => {
-    if (!activeSpotId) return;
-    const route = $('cs-route-' + activeSpotId);
-    if (!route) return;
-    compare.open = route.open = true;
-    route.querySelector('summary').focus();
-  });
   $('cs-origin').addEventListener('click', pickOrigin);
-  $('cs-budget').addEventListener('change', event => {
-    budget = Number(event.target.value);
-    saveBudget(budget);
-    paint(true);
-  });
   addEventListener('offline', () => paint(true));
   addEventListener('online', () => { if (started) check(true); });
 

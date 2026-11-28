@@ -32,7 +32,7 @@ jobs:
         run: npm install --no-audit --no-fund
       - name: Web build
         run: npm run assemble
-      - name: Check chase rules
+      - name: Check chase forecasts and map links
         run: node --test ../tools/test-chase.mjs
       - name: Android project
         run: |

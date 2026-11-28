@@ -1,8 +1,8 @@
 **Aurora Watch for Android** combines the aurora forecast and the camera "where to look" guide in one installable app.
 
-**New in 0.2.2**
+**New in 0.3.0**
 
-The Weather tab opens directly to the local forecast. Hourly weather loads while NOAA readings and the cloud map are still fetching. The Weather tab labels saved forecasts, offers a retry when local weather is missing, and shows when the cloud map is unavailable.
+Clear Sky Chase compares forecast clear-sky windows at public viewing spots around Tromsø. Open a spot in Google Maps to check the drive time and see directions. Chase shows when to be at the viewing spot to get 45 minutes under the forecast clear sky.
 
 **Install on Android**
 1. On your phone, download `AuroraWatch-<version>.apk` below.
