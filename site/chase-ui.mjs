@@ -29,13 +29,14 @@ function ruleOut(row, budget) {
 }
 
 function judgement(plan) {
+  if (!navigator.onLine) return ['unknown', 'You’re offline', 'Showing saved checks. Connect and refresh before driving.'];
   const lead = plan.recommendation;
   if (lead?.spot) {
     const { depart, arrival, leaveBy, end } = lead.window;
     const close = leaveBy - plan.now < 10 * 60e3;
-    const leave = depart - plan.now >= 5 * 60e3 ? `Leave around ${time(depart)}` : `Leave by ${time(leaveBy)}`;
+    const departure = depart - plan.now >= 5 * 60e3 ? `Leave around ${time(depart)}` : 'Leave now';
     return ['go', close ? `Leave now for ${name(lead)}` : `Clearer skies at ${name(lead)}`,
-      `${close ? `Last useful departure ${time(leaveBy)}` : leave} · arrive about ${time(arrival)} · forecast clear until ${time(end)}.`];
+      `${departure} to be ready to look around ${time(arrival)}. Last useful departure ${time(leaveBy)}. Forecast clear until ${time(end)}.`];
   }
   if (lead) return ['stay', 'Stay here', `Clear and dark ${range(lead.window.arrival, lead.window.end)} in the forecast.`];
   if (plan.home.reason === 'unknown-sky' && !plan.home.hours.some(h => ['clear', 'obscured'].includes(h.state))) {
@@ -62,7 +63,8 @@ function timing(row, plan) {
   const w = row.window;
   if (!w) return ruleOut(row, plan.budget);
   if (!row.spot) return `Clear and dark ${range(w.arrival, w.end)} · ${w.viewingMinutes} min here.`;
-  return `<strong>Leave by ${time(w.leaveBy)}</strong> · arrive about ${time(w.arrival)} · ${w.viewingMinutes} min of forecast clear sky until ${time(w.end)}.`;
+  const departure = w.depart - plan.now >= 5 * 60e3 ? `Leave around ${time(w.depart)}` : 'Leave now';
+  return `${departure} to be ready to look around ${time(w.arrival)}. <strong>Leave by ${time(w.leaveBy)} at the latest.</strong> Forecast clear until ${time(w.end)}.`;
 }
 
 function freshness(row) {
@@ -82,11 +84,11 @@ function spotCard(row, plan) {
   const readings = h ? `Cloud ${percent(h.cloud)}${sky ? ` · low ${percent(sky.low)} · mid ${percent(sky.mid)} · high ${percent(sky.high)} · fog ${percent(sky.fog)}` : ''}` +
     (h.precip == null ? '' : ` · ${h.precip < .1 ? 'Dry forecast' : `${h.precip.toFixed(1)} mm precipitation`}`) : '';
   return `<li class="cs-card" data-best="${lead}" data-spot="${esc(row.id)}">
-    <div class="cs-card-head"><h3>${esc(name(row))}${lead ? '<span class="cs-best">✓ Best</span>' : ''}</h3><span class="num">${s ? `${row.drive} min drive` : '0 min'}</span></div>
+    <div class="cs-card-head"><h3>${esc(name(row))}${lead ? '<span class="cs-best">✓ Best</span>' : ''}</h3><span class="num">${s ? `${row.drive} min drive · ${s.walkMinutes} min on foot` : '0 min'}</span></div>
     <p class="cs-when">${timing(row, plan)}</p>
     ${track(row, plan.now)}
     ${w ? `<p class="note">At ${time(w.arrival)} · ${esc(readings)}</p>` : ''}
-    ${s ? `<div class="cs-acts">${external('Directions', directionsUrl(s), 'cs-directions')} ${external('Road status', ROAD_STATUS)} ${s.camera ? external(s.camera.label, s.camera.url) : ''}</div>` : ''}
+    ${s ? `<div class="cs-acts">${external('Directions', directionsUrl(s, plan.home.point), 'cs-directions')} ${external('Road status', ROAD_STATUS)} ${s.camera ? external(s.camera.label, s.camera.url) : ''}</div>` : ''}
     <p class="note">${esc(freshness(row))}</p>
     <details data-spot-detail="${row.id}"><summary>${s ? 'Spot details' : 'Forecast details'}</summary>
       ${s ? `<p>${esc(s.access)} Allow ${s.walkMinutes} min to park and walk. ${external('Access guide', s.source)}</p><p class="note num">${s.lat.toFixed(4)}, ${s.lon.toFixed(4)}</p>` : ''}
@@ -127,7 +129,7 @@ export function initChase({ clockNow, sunAltitude, aurora, readBudget, saveBudge
     if (!inPilot(loc)) return;
     const now = clockNow();
     const minute = Math.floor(now / 60000);
-    const plan = data && planChase(data, { now, budget, altitude: sunAltitude });
+    const plan = data && planChase(data, { now, budget, altitude: sunAltitude, offline: !navigator.onLine });
     const outlook = aurora(plan?.recommendation?.window.arrival ?? now, loc);
     write('cs-aurora', outlook);
     if (!force && checkedMinute === minute) return;
@@ -147,7 +149,7 @@ export function initChase({ clockNow, sunAltitude, aurora, readBudget, saveBudge
     const activeSpot = !pending && plan?.recommendation?.spot;
     if (!activeSpot && document.activeElement === go) $('cs-check').focus();
     go.hidden = !activeSpot;
-    if (activeSpot) go.href = directionsUrl(activeSpot);
+    if (activeSpot) go.href = directionsUrl(activeSpot, plan.home.point);
     else go.removeAttribute('href');
     const display = Boolean(plan && !pending);
     compare.hidden = !display;
@@ -208,11 +210,8 @@ export function initChase({ clockNow, sunAltitude, aurora, readBudget, saveBudge
     saveBudget(budget);
     paint(true);
   });
-  addEventListener('offline', () => {
-    if (!data) return;
-    for (const row of data.spots) { if (row.road) row.road = { ...row.road, fallback: true }; }
-    paint(true);
-  });
+  addEventListener('offline', () => paint(true));
+  addEventListener('online', () => { if (started) check(true); });
 
   return {
     covers: inPilot,

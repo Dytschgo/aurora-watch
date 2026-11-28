@@ -5,7 +5,7 @@ name: Android app
 on:
   push:
     branches: [main]
-    paths: ['app/**', 'site/index.html', 'site/pwa/**', 'sdk/src/**', '.github/workflows/app.yml']
+    paths: ['app/**', 'site/index.html', 'site/chase*', 'site/pwa/**', 'sdk/src/**', 'tools/test-chase.mjs', '.github/workflows/app.yml']
     tags: ['app-v*']
   workflow_dispatch:
 
@@ -32,6 +32,8 @@ jobs:
         run: npm install --no-audit --no-fund
       - name: Web build
         run: npm run assemble
+      - name: Check chase rules
+        run: node --test ../tools/test-chase.mjs
       - name: Android project
         run: |
           npx cap add android

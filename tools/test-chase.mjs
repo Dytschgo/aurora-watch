@@ -47,6 +47,8 @@ test('requires fresh weather and road evidence and a budget that includes delays
   assert.equal(run(cloudy, [withSpot(otertun, clear, 99)], { budget: 90 }).ruledOut[0].reason, 'over-budget');
   assert.equal(run(cloudy, [withSpot(hella, clear, 30)]).ruledOut[0].reason, 'unplowed');
   assert.equal(run(null, [withSpot(beach, clear)]).recommendation, null);
+  assert.equal(run(cloudy, [withSpot(beach, clear)], { offline: true }).recommendation, null);
+  assert.equal(run(forecast([.95, null, .95, .95]), [withSpot(beach, short)]).recommendation, null);
 });
 
 test('keeps a viable start as the recommendation when a drive offers no gain', () => {

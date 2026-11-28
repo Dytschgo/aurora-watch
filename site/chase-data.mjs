@@ -25,22 +25,22 @@ export const ROAD_STATUS = 'https://www.vegvesen.no/trafikk';
 export const SPOTS = [
   {
     id: 'telegrafbukta', name: 'Telegrafbukta', lat: 69.6326, lon: 18.9067,
-    destination: 'Telegrafbukta parking, Tromsø', walkMinutes: 5,
+    walkMinutes: 5,
     access: 'Public parking at Telegrafbukta. Follow the park path to the shoreline.',
     source: 'https://www.visittromso.no/telegrafbukta-telegraph-bay'
   },
   {
     id: 'hella', name: 'Hella, Kvaløya', lat: 69.55857, lon: 18.72503,
-    destination: 'Straumsvegen 1652, Kvaløya', walkMinutes: 5, unplowed: true,
+    walkMinutes: 5, unplowed: true,
     access: 'Public parking at Hella. Tromsø municipality says the lot is unplowed in winter.',
     source: 'https://www.tromso.kommune.no/hella'
   },
   {
     id: 'otertun', name: 'Otertun, Oteren', lat: 69.24954, lon: 19.86558,
-    destination: 'Nordlysveien 289, Oteren', walkMinutes: 10,
+    walkMinutes: 10,
     access: 'Use the parking area at Folkets Hus Otertun and follow the signed trail. Obey signs at the lot.',
     source: 'https://www.visit-lyngenfjord.com/no/aktiviteter/vandring/p%C3%A5-hjul-vennlige-turer',
-    camera: { label: 'Skibotn sky camera · nearby', url: 'https://fox.phys.uit.no/ASC/' }
+    camera: { label: 'Skibotn sky camera · regional view', url: 'https://fox.phys.uit.no/ASC/' }
   }
 ];
 
@@ -51,8 +51,11 @@ export function distanceKm(a, b) {
 }
 export const inPilot = loc => Boolean(loc && distanceKm(loc, PILOT) <= PILOT.radius);
 
-export function directionsUrl(spot) {
-  const q = new URLSearchParams({ api: '1', travelmode: 'driving', destination: spot.destination });
+export function directionsUrl(spot, origin) {
+  const q = new URLSearchParams({
+    api: '1', travelmode: 'driving', origin: `${origin.lat},${origin.lon}`,
+    destination: `${spot.lat},${spot.lon}`
+  });
   return `https://www.google.com/maps/dir/?${q}`;
 }
 

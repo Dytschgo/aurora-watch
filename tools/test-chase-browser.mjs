@@ -12,6 +12,7 @@ const html = '<!doctype html><meta name="viewport" content="width=device-width">
 const H = 3600e3;
 const instant = Date.UTC(2026, 10, 28, 20);
 const routes = SPOTS.filter(spot => !spot.unplowed);
+const points = [PILOT, ...routes];
 
 function coverage(query, point, meps) {
   const fields = query.split(',').filter(field => field.includes('[0:20]')).map(field => field.split('[')[0]);
@@ -33,7 +34,7 @@ function coverage(query, point, meps) {
 test('a chase compares arrival windows on a narrow screen and withdraws estimates offline', async t => {
   const browser = await chromium.launch({ executablePath: process.env.CHROME });
   t.after(() => browser.close());
-  const context = await browser.newContext({ viewport: { width: 320, height: 780 }, isMobile: true, reducedMotion: 'reduce' });
+  const context = await browser.newContext({ viewport: { width: 320, height: 780 }, isMobile: true, reducedMotion: 'reduce', colorScheme: 'light' });
   const page = await context.newPage();
   page.setDefaultTimeout(6000);
   const errors = [];
@@ -55,7 +56,7 @@ test('a chase compares arrival windows on a narrow screen and withdraws estimate
       if (offline) return request.abort();
       if (u.pathname.endsWith('.xml')) return request.fulfill({ body: '<dataset urlPath="mepslatest/meps_det_2_5km_20261128T18Z.ncml"/>' });
       const meps = u.pathname.includes('mepslatest');
-      const point = [PILOT, ...SPOTS][forecastPoints[meps ? 'meps' : 'nordic']++];
+      const point = points[forecastPoints[meps ? 'meps' : 'nordic']++];
       return request.fulfill({ body: coverage(decodeURIComponent(u.search.slice(1)), point, meps) });
     }
     if (u.hostname === 'www.vegvesen.no') {
@@ -83,7 +84,19 @@ test('a chase compares arrival windows on a narrow screen and withdraws estimate
   await page.locator('#cs-word').getByText('Clearer skies at Telegrafbukta').waitFor();
   const beach = page.locator('[data-spot="telegrafbukta"]');
   assert.match(await beach.innerText(), /Leave by 21:34/);
-  assert.match(await beach.getByRole('link', { name: 'Directions' }).getAttribute('href'), /google\.com\/maps\/dir/);
+  assert.match(await page.locator('#cs-sub').innerText(), /Leave now to be ready to look around 21:41\. Last useful departure 21:34/);
+  const maps = new URL(await beach.getByRole('link', { name: 'Directions' }).getAttribute('href'));
+  assert.equal(maps.hostname, 'www.google.com');
+  assert.equal(maps.searchParams.get('origin'), `${PILOT.lat},${PILOT.lon}`);
+  assert.equal(maps.searchParams.get('destination'), `${SPOTS[0].lat},${SPOTS[0].lon}`);
+  for (const colorScheme of ['light', 'dark']) {
+    await page.emulateMedia({ colorScheme });
+    assert.equal(await page.locator('#cs-go').evaluate(el => {
+      const label = getComputedStyle(el);
+      const radio = getComputedStyle(document.querySelector('#cs-check'));
+      return label.backgroundColor !== radio.backgroundColor && label.backgroundColor !== label.color;
+    }), true, `Directions is legible in ${colorScheme} mode`);
+  }
   assert.equal(roadChecks, 2);
   assert.equal(await page.locator('#chase').evaluate(el => el.scrollWidth <= el.clientWidth), true);
   await page.getByText('Ruled out (2)', { exact: true }).click();
@@ -99,7 +112,7 @@ test('a chase compares arrival windows on a narrow screen and withdraws estimate
   offline = true;
   await page.addInitScript(() => Object.defineProperty(navigator, 'onLine', { get: () => false }));
   await page.reload();
-  await page.locator('#cs-word').getByText('Can’t compare skies yet').waitFor();
+  await page.locator('#cs-word').getByText('You’re offline').waitFor();
   assert.equal(await page.getByRole('link', { name: 'Directions', exact: true }).count(), 0);
   assert.equal(roadChecks, 2);
 

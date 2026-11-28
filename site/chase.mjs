@@ -27,9 +27,10 @@ export async function loadChase(loc, { refresh = false } = {}) {
   const [home, spots] = await Promise.all([
     read(loadSky(loc, refresh)),
     Promise.all(SPOTS.map(async spot => {
+      if (accessRestricted(spot, Date.now())) return { spot, sky: null, road: null };
       const [sky, road] = await Promise.all([
         read(loadSky(spot, refresh)),
-        accessRestricted(spot, Date.now()) ? null : read(loadRoad(loc, spot, refresh))
+        read(loadRoad(loc, spot, refresh))
       ]);
       return { spot, sky, road };
     }))
@@ -108,7 +109,7 @@ function option(id, point, sky, now, altitude, travel) {
   };
 }
 
-export function planChase(data, { now = Date.now(), budget = 60, altitude }) {
+export function planChase(data, { now = Date.now(), budget = 60, altitude, offline = false }) {
   if (!data) return null;
   const home = option('home', data.loc, data.home, now, altitude, 0);
   const alternatives = data.spots.map(({ spot, sky, road }) => {
@@ -118,7 +119,7 @@ export function planChase(data, { now = Date.now(), budget = 60, altitude }) {
     let reason = row.reason;
     if (distanceKm(data.loc, spot) < 0.3) reason = 'already-here';
     else if (accessRestricted(spot, row.window?.arrival ?? now)) reason = 'unplowed';
-    else if (!road || road.fallback || !fresh(now, road.checked, MAX_ROUTE_AGE)) reason = 'route-unknown';
+    else if (offline || !road || road.fallback || !fresh(now, road.checked, MAX_ROUTE_AGE)) reason = 'route-unknown';
     else if (road.reason) reason = road.reason;
     else if (drive > budget) reason = 'over-budget';
     return { ...row, reason, window: reason === 'ready' ? row.window : null };
