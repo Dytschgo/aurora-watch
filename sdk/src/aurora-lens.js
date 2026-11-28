@@ -287,7 +287,7 @@ export async function openRearCamera(video) {
   if (video) {
     video.muted = true; video.playsInline = true; video.setAttribute('playsinline', '');
     video.srcObject = stream;
-    try { await video.play(); } catch (e) { stopAll(); video.srcObject = null; throw fail('denied', e?.message || 'Camera playback blocked.'); }
+    try { await video.play(); } catch (e) { stopAll(); if (video.srcObject === stream) video.srcObject = null; throw fail('denied', e?.message || 'Camera playback blocked.'); }
   }
   return { stream, track, stop() { stopAll(); if (video && video.srcObject === stream) video.srcObject = null; } };
 }

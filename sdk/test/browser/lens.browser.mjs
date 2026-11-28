@@ -127,6 +127,24 @@ test('lens session in a real browser', { skip: !chromePath && 'Chrome not found 
     assert.equal(await ev('T.tracksLive()'), 0);
   });
 
+  await t.test('openRearCamera: an older call failing late leaves the newer stream attached', async () => {
+    const r = await ev(`(async () => {
+      T.setDelay(0);
+      const v = document.createElement('video'); let n = 0;
+      v.play = () => (++n === 1 ? new Promise((_, rej) => setTimeout(() => rej(new Error('blocked')), 200)) : Promise.resolve());
+      const p1 = T.AL.openRearCamera(v).then(() => 'ok', (e) => e.code);
+      await T.sleep(30);
+      const second = await T.AL.openRearCamera(v);
+      const first = await p1;
+      const kept = v.srcObject === second.stream;
+      second.stop();
+      return { first, kept, cleared: v.srcObject === null };
+    })()`);
+    assert.equal(r.first, 'denied');
+    assert.equal(r.kept, true, 'newer stream still attached after the older play() rejected');
+    assert.equal(r.cleared, true);
+  });
+
   await t.test('screen readers get the cue as words', async () => {
     await ev('T.make({ timeoutMs: 0 }); true');
     await ev('L.start()');
