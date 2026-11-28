@@ -1,0 +1,115 @@
+// Run with Playwright installed: node --test tools/test-chase-browser.mjs
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import test from 'node:test';
+import { PILOT, SPOTS } from '../site/chase.mjs';
+
+const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const site = new URL('../site/', import.meta.url);
+const html = '<!doctype html><meta name="viewport" content="width=device-width">' +
+  await readFile(new URL('index.html', site), 'utf8');
+const H = 3600e3;
+const instant = Date.UTC(2026, 10, 28, 20);
+const routes = SPOTS.filter(spot => !spot.unplowed);
+
+function coverage(query, point, meps) {
+  const fields = query.split(',').filter(field => field.includes('[0:20]')).map(field => field.split('[')[0]);
+  const rows = ['---------------------------------------------', `forecast_reference_time, ${instant / 1000}`,
+    'time[21]', Array.from({ length: 21 }, (_, i) => (instant + i * H) / 1000).join(','),
+    'latitude.latitude[1][1]', `[0], ${point.lat}`, 'longitude.longitude[1][1]', `[0], ${point.lon}`];
+  for (const field of fields) {
+    if (field === 'time') continue;
+    rows.push(`${field}.${field}[21][1][1]`);
+    for (let i = 0; i < 21; i++) {
+      const obscured = point === PILOT || i >= 3;
+      const v = field === 'precipitation_amount' || field === 'fog_area_fraction' ? 0 : obscured ? .96 : .05;
+      rows.push(`[${i}][0]${meps ? '[0]' : ''}, ${v}`);
+    }
+  }
+  return rows.join('\n');
+}
+
+test('a chase compares arrival windows on a narrow screen and withdraws estimates offline', async t => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROME });
+  t.after(() => browser.close());
+  const context = await browser.newContext({ viewport: { width: 320, height: 780 }, isMobile: true, reducedMotion: 'reduce' });
+  const page = await context.newPage();
+  page.setDefaultTimeout(6000);
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.addInitScript(time => {
+    const OriginalDate = Date;
+    const delta = time - OriginalDate.now();
+    window.Date = class extends OriginalDate {
+      constructor(...args) { super(...(args.length ? args : [OriginalDate.now() + delta])); }
+      static now() { return OriginalDate.now() + delta; }
+    };
+  }, instant);
+
+  const forecastPoints = { nordic: 0, meps: 0 };
+  let roadChecks = 0, offline = false;
+  await page.route('**/*', async request => {
+    const u = new URL(request.request().url());
+    if (u.hostname === 'thredds.met.no') {
+      if (offline) return request.abort();
+      if (u.pathname.endsWith('.xml')) return request.fulfill({ body: '<dataset urlPath="mepslatest/meps_det_2_5km_20261128T18Z.ncml"/>' });
+      const meps = u.pathname.includes('mepslatest');
+      const point = [PILOT, ...SPOTS][forecastPoints[meps ? 'meps' : 'nordic']++];
+      return request.fulfill({ body: coverage(decodeURIComponent(u.search.slice(1)), point, meps) });
+    }
+    if (u.hostname === 'www.vegvesen.no') {
+      if (offline) return request.abort();
+      roadChecks++;
+      const [a, b] = u.searchParams.get('Stops').split(';').map(s => s.split(',').map(Number));
+      const spot = routes.find(s => Math.abs(s.lat - b[1]) < .001);
+      return request.fulfill({ json: {
+        externalApiStatus: null, routes: [{
+          statistic: { totalTime: spot.id === 'telegrafbukta' ? 36 : 75, totalLength: 3000, ferryCount: '0' },
+          isObstructed: false, features: [{ geometry: { type: 'LineString', coordinates: [a, b] }, properties: {} }]
+        }]
+      } });
+    }
+    if (u.hostname !== 'polar.test') return request.abort();
+    if (u.pathname === '/') return request.fulfill({ body: html, contentType: 'text/html; charset=utf-8' });
+    try {
+      const body = await readFile(new URL(u.pathname.slice(1), site));
+      const contentType = u.pathname.endsWith('.mjs') ? 'text/javascript' : u.pathname.endsWith('.css') ? 'text/css' : 'application/json';
+      return request.fulfill({ body, contentType });
+    } catch { return request.fulfill({ status: 404 }); }
+  });
+
+  await page.goto('http://polar.test/?geo=deny#chase');
+  await page.locator('#cs-word').getByText('Clearer skies at Telegrafbukta').waitFor();
+  const beach = page.locator('[data-spot="telegrafbukta"]');
+  assert.match(await beach.innerText(), /Leave by 21:34/);
+  assert.match(await beach.getByRole('link', { name: 'Directions' }).getAttribute('href'), /google\.com\/maps\/dir/);
+  assert.equal(roadChecks, 2);
+  assert.equal(await page.locator('#chase').evaluate(el => el.scrollWidth <= el.clientWidth), true);
+  await page.getByText('Ruled out (2)', { exact: true }).click();
+  await page.getByText(/Winter parking is unplowed/).waitFor();
+  await page.getByText(/75 min by road exceeds/).waitFor();
+  await page.getByRole('radio', { name: '30 min' }).check();
+  await page.locator('#cs-word').getByText('No worthwhile chase').waitFor();
+  assert.equal(roadChecks, 2);
+  await page.getByRole('radio', { name: '60 min' }).check();
+  await page.locator('#cs-word').getByText('Clearer skies at Telegrafbukta').waitFor();
+  if (process.env.CHASE_SCREENSHOT) await page.screenshot({ path: process.env.CHASE_SCREENSHOT });
+
+  offline = true;
+  await page.addInitScript(() => Object.defineProperty(navigator, 'onLine', { get: () => false }));
+  await page.reload();
+  await page.locator('#cs-word').getByText('Can’t compare skies yet').waitFor();
+  assert.equal(await page.getByRole('link', { name: 'Directions', exact: true }).count(), 0);
+  assert.equal(roadChecks, 2);
+
+  await page.locator('#geo-btn').click();
+  await page.locator('#loc-status').getByText(/Location access was blocked/).waitFor();
+  await page.locator('#cs-origin').click();
+  assert.equal(await page.locator('#city-search').evaluate(el => el === document.activeElement), true);
+  await page.locator('#city-search').fill('Fairbanks');
+  await page.locator('#city-list').getByRole('option', { name: /Fairbanks/ }).waitFor();
+  await page.locator('#city-search').press('Enter');
+  assert.equal(await page.locator('#chase').isHidden(), true);
+  assert.deepEqual(errors, []);
+});

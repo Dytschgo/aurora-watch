@@ -4,6 +4,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Mono:wght@400;600&family=Atkinson+Hyperlegible+Next:wght@400;600;700&family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&display=swap">
+<link rel="stylesheet" href="chase.css">
 <style>
 /* Layout: one calm column for a phone held outdoors at night. The answer comes first, then the hour-by-hour detail, then raw readings and sources. */
 :root {
@@ -510,6 +511,32 @@ body.night .nearby { background: var(--surface); }
         <p class="s-reason" id="s-reason"></p>
       </div>
       <p class="s-best" id="s-best"></p>
+      <a class="cs-control" id="s-chase" href="#chase" hidden>Find clearer skies</a>
+    </section>
+    <section class="card chase" id="chase" aria-labelledby="cs-h" hidden>
+      <div class="card-head"><h2 id="cs-h">Clear Sky Chase</h2><span class="label-forecast">Tromsø pilot</span></div>
+      <p class="cs-from"><span id="cs-from"></span> · <button type="button" class="link-btn" id="cs-origin">Change start</button></p>
+      <div role="status" aria-atomic="true">
+        <p class="cs-word" id="cs-word">Find a clearer sky</p>
+        <p class="cs-sub" id="cs-sub"></p>
+      </div>
+      <fieldset class="cs-budget" id="cs-budget">
+        <legend>Drive up to</legend>
+        <div class="cs-budget-options">
+          <label><input type="radio" name="cs-budget" value="30">30 min</label>
+          <label><input type="radio" name="cs-budget" value="60" checked>60 min</label>
+          <label><input type="radio" name="cs-budget" value="90">90 min</label>
+        </div>
+      </fieldset>
+      <div class="cs-checks"><a class="btn cs-primary" id="cs-go" target="_blank" rel="noopener noreferrer" hidden>Directions</a><button class="btn" id="cs-check" type="button">Check nearby skies</button><a class="cs-control" href="https://www.vegvesen.no/trafikk" target="_blank" rel="noopener noreferrer">Check roads</a></div>
+      <p class="cs-aurora note" id="cs-aurora"></p>
+      <details id="cs-compare" open hidden>
+        <summary id="cs-compare-label">Compare options</summary>
+        <div class="cs-axis" aria-hidden="true"><span>Now</span><span id="cs-axis-end"></span></div>
+        <ol class="cs-list" id="cs-list"></ol>
+      </details>
+      <details id="cs-dismissed" hidden><summary id="cs-out-label">Ruled out</summary><ul class="cs-out" id="cs-out-list"></ul></details>
+      <p class="note">A drive needs at least 45 min of forecast clear, dark sky after parking and walking. Recheck the roads before leaving.</p>
     </section>
     <section class="card plan" id="s-plan" aria-labelledby="plan-h">
       <div class="plan-head"><h2 id="plan-h">Right now</h2><p class="plan-sub" id="plan-sub"></p><button type="button" class="link-btn" id="plan-jump" hidden>Show this hour below</button></div>
@@ -563,6 +590,7 @@ body.night .nearby { background: var(--surface); }
       <div class="map-legend" aria-hidden="true"><span><i class="sw0"></i>Clear sky</span><span><i class="sw50"></i>Partly cloudy</span><span><i class="sw100"></i>Overcast</span><span><i class="swnd"></i>Not covered</span></div>
       <p class="note">White is cloud, like a satellite photo; dark shows clear sky over land and sea. Each block is one forecast point; the dashed outline is the block the regional figure comes from.</p>
       <p class="note" id="map-note"></p>
+      <p class="note" data-chase-link hidden>For smaller cloud gaps near Tromsø, <a href="#chase">open Clear Sky Chase</a>.</p>
     </section>
     <p class="wx-foot" id="wx-foot"></p>
   </main>
@@ -590,6 +618,14 @@ body.night .nearby { background: var(--surface); }
   <section class="card" aria-labelledby="win-h">
     <div class="card-head"><h2 id="win-h">Window details</h2><span class="label-forecast">Forecast</span></div>
     <div id="window-body"><p class="note skel">Finding the best hours…</p></div>
+  </section>
+
+  <section class="card cs-pro" id="cs-pro" aria-labelledby="cs-pro-h" hidden>
+    <div class="card-head"><h2 id="cs-pro-h">Chase spots</h2><span class="label-forecast">Forecast</span></div>
+    <p class="note" id="cs-pro-note">Run a chase to compare hourly cloud cover.</p>
+    <div class="tl-outer"><div class="tl-wrap" tabindex="0" id="cs-pro-data" role="region" aria-labelledby="cs-pro-h" hidden></div></div>
+    <p class="note"><a class="cs-control" href="#chase">Open Clear Sky Chase</a></p>
+    <p class="note"><a href="https://docs.api.met.no/doc/thredds">MET Norway Nordic and MEPS</a> · <a href="https://www.vegvesen.no/trafikk">Statens vegvesen traffic</a></p>
   </section>
 
   <section class="card" aria-labelledby="tl-h">
@@ -1728,6 +1764,31 @@ const I = {
 };
 
 /* ---------- Rendering ---------- */
+let chaseView = null, chaseImport = null;
+function chaseAurora(at, loc) {
+  const ov = state.space?.ovation;
+  if (at - now() <= 30 * 60e3 && ov && state.grid && now() - ov.observed <= H &&
+      Math.abs(at - ov.forecast) <= H) {
+    const a = ovationReach(state.grid, loc.lat, loc.lon);
+    return `Aurora near your start · ${a.lvl >= 2 ? 'Possible' : 'Weak outlook'} · NOAA OVATION, observed ${ago(ov.observed)}.`;
+  }
+  const kp = kpRowAt(at);
+  if (!kp || !state.space?.builtAt || now() - state.space.builtAt > 9 * H) return 'Aurora near your start · Outlook unavailable.';
+  const a = kpReach(kp.kp, Math.abs(loc.mlat ?? locMlat(loc.lat, loc.lon)));
+  return `Aurora near your start · ${a.lvl >= 2 ? 'Possible' : 'Weak outlook'} · Lower-confidence NOAA Kp forecast for ${tTime(at, 'Europe/Oslo')}.`;
+}
+function updateChase() {
+  if (chaseView) { chaseView.update(state.loc); return; }
+  if (!chaseImport) chaseImport = import('./chase-ui.mjs').then(({ initChase }) => {
+    chaseView = initChase({
+      clockNow: now, sunAltitude: (at, lat, lon) => sunMoon(at, lat, lon).sun,
+      aurora: chaseAurora, readBudget: () => store.get('aw.chaseBudget'),
+      saveBudget: budget => store.set('aw.chaseBudget', budget),
+      pickOrigin: () => $('city-search').focus()
+    });
+    chaseView.update(state.loc);
+  }).catch(error => console.warn('Could not load Clear Sky Chase', error));
+}
 function renderPlace() {
   const loc = state.loc; if (!loc) return;
   $('place-name').textContent = loc.label;
@@ -1737,6 +1798,7 @@ function renderPlace() {
   const tag = $('snap-tag');
   if (loc.wxNote && !weatherIssued()?.live) { tag.hidden = false; tag.innerHTML = I.info.replace('<svg', '<svg width="16" height="16"') + `<span>${esc(loc.wxNote)}</span>`; }
   else tag.hidden = true;
+  updateChase();
 }
 let lastVerdictText = '', pendingAnnounce = '';
 function render() {
@@ -2145,7 +2207,7 @@ function renderSimple(loc, hours, h0) {
   const near = $('s-near');
   let nearTxt = '';
   const tonight = hours.slice(0, Math.max(tt, 1)).filter(x => x.aur && x.aur.row);
-  if (tonight.length && state.wx && !tonight.some(x => x.v === 'go' || x.v === 'look')) {
+  if (!chaseView?.covers(loc) && tonight.length && state.wx && !tonight.some(x => x.v === 'go' || x.v === 'look')) {
     let best = null;
     for (const c of state.cities) {
       const rec = state.wx.cities[c.id]; if (!rec || c.id === loc.wxCityId || !isNum(c.mlat)) continue;
@@ -2196,6 +2258,7 @@ function route() {
   $('announcer').textContent = ''; lastVerdictText = '';
   if (wxv && state.loc) { if (!state.cloudmap) loadMapData(); renderWeather(state.loc); } else idlePlay();
   if (h === 'pro' || h === 'home' || !h) window.scrollTo(0, 0); else if (target) target.scrollIntoView();
+  if (h === 'chase' && state.loc) updateChase();
   Sky.start();
 }
 let selHour = 0, timelineHours = [], timelineLoc = null, simpleHours = [];
@@ -2764,6 +2827,7 @@ async function refresh(manual) {
   const btn = $('refresh-btn'), lab = $('refresh-label');
   if (btn.disabled) return;
   const before = state.space?.builtAt;
+  if (manual) chaseView?.refresh();
   btn.classList.add('spin'); lab.textContent = 'Checking…'; btn.disabled = true;
   const [, space, weather] = await Promise.allSettled([
     loadSnapshot(), tryLiveSpace(), refreshWeather(manual),
