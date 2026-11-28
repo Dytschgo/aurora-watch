@@ -19,20 +19,28 @@ function fresh(time, stamp, age) {
   return Number.isFinite(stamp) && stamp <= time + 5 * M && time - stamp <= age;
 }
 
-export async function loadChase(loc, { refresh = false } = {}) {
+export async function loadChase(loc, { refresh = false, onProgress } = {}) {
   if (!inPilot(loc)) return null;
+  const requestedAt = Date.now();
+  const restricted = new Set(SPOTS.filter(spot => accessRestricted(spot, requestedAt)).map(spot => spot.id));
+  const total = 1 + SPOTS.length - restricted.size;
+  let checked = 0;
+  const progress = value => {
+    onProgress?.(++checked, total);
+    return value;
+  };
   const read = async promise => {
     try { return await promise; } catch { return null; }
   };
   const [home, spots] = await Promise.all([
-    read(loadSky(loc, refresh)),
+    read(loadSky(loc, refresh)).then(progress),
     Promise.all(SPOTS.map(async spot => {
-      if (accessRestricted(spot, Date.now())) return { spot, sky: null, road: null };
+      if (restricted.has(spot.id)) return { spot, sky: null, road: null };
       const [sky, road] = await Promise.all([
         read(loadSky(spot, refresh)),
         read(loadRoad(loc, spot, refresh))
       ]);
-      return { spot, sky, road };
+      return progress({ spot, sky, road });
     }))
   ]);
   return { loc, home, spots };

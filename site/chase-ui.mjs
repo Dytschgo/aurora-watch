@@ -121,6 +121,7 @@ export function initChase({ clockNow, sunAltitude, aurora, readBudget, saveBudge
   const compare = $('cs-compare');
   let budget = [30, 60, 90].includes(readBudget()) ? readBudget() : 60;
   let loc, data, pending = false, started = false, revision = 0, lastKey = '';
+  let progressText = '';
   let checkedMinute = null, lastDecision = null, rendered = '', renderedOut = '';
   card.querySelector(`input[value="${budget}"]`).checked = true;
 
@@ -142,7 +143,7 @@ export function initChase({ clockNow, sunAltitude, aurora, readBudget, saveBudge
     $('cs-check').setAttribute('aria-disabled', String(pending));
     write('cs-check', pending ? 'Checking…' : started ? 'Refresh chase' : 'Check nearby skies');
     const [decision, title, detail] = pending
-      ? ['loading', 'Checking nearby skies…', 'Fetching hourly clouds and road times.']
+      ? ['loading', 'Checking nearby skies…', progressText || 'Fetching hourly clouds and road times.']
       : plan ? judgement(plan) : started
         ? ['unknown', 'Chase data unavailable', 'Refresh to check MET Norway forecasts and road times.']
         : ['idle', 'Find a clearer sky', 'Compare staying here with nearby viewing spots.'];
@@ -200,9 +201,14 @@ export function initChase({ clockNow, sunAltitude, aurora, readBudget, saveBudge
     started = true;
     try { sessionStorage.setItem('aw.chase.active', '1'); } catch { /* Storage is optional. */ }
     pending = true;
+    progressText = '';
     paint(true);
     try {
-      const next = await loadChase(loc, { refresh: force });
+      const next = await loadChase(loc, { refresh: force, onProgress: (checked, total) => {
+        if (own !== revision || checked >= total) return;
+        progressText = `Checked ${checked} of ${total} locations. Checking the remaining forecasts and routes.`;
+        write('cs-sub', progressText);
+      } });
       if (own === revision) data = next;
     } catch {
       if (own === revision) data = null;

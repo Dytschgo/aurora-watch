@@ -50,6 +50,8 @@ test('a chase compares arrival windows on a narrow screen and withdraws estimate
 
   const forecastPoints = { nordic: 0, meps: 0 };
   let roadChecks = 0, offline = false;
+  let finishOtertun;
+  const otertunPending = new Promise(resolve => { finishOtertun = resolve; });
   await page.route('**/*', async request => {
     const u = new URL(request.request().url());
     if (u.hostname === 'thredds.met.no') {
@@ -64,6 +66,7 @@ test('a chase compares arrival windows on a narrow screen and withdraws estimate
       roadChecks++;
       const [a, b] = u.searchParams.get('Stops').split(';').map(s => s.split(',').map(Number));
       const spot = routes.find(s => Math.abs(s.lat - b[1]) < .001);
+      if (spot.id === 'otertun') await otertunPending;
       return request.fulfill({ json: {
         externalApiStatus: null, routes: [{
           statistic: { totalTime: spot.id === 'telegrafbukta' ? 36 : 75, totalLength: 3000, ferryCount: '0' },
@@ -81,6 +84,8 @@ test('a chase compares arrival windows on a narrow screen and withdraws estimate
   });
 
   await page.goto('http://polar.test/?geo=deny#chase');
+  await page.locator('#cs-sub').getByText(/Checked [12] of 3 locations/).waitFor();
+  finishOtertun();
   await page.locator('#cs-word').getByText('Clearer skies at Telegrafbukta').waitFor();
   const beach = page.locator('[data-spot="telegrafbukta"]');
   assert.match(await beach.innerText(), /Leave by 21:34/);
