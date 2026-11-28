@@ -111,3 +111,64 @@ test('weather loads independently and recovers from failed requests', async t =>
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   assert.deepEqual(errors, []);
 });
+
+test('Finland GPS keeps its location and only uses cloud forecasts for that point', async t => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROME });
+  t.after(() => browser.close());
+  const point = { latitude: 69.047, longitude: 20.796, accuracy: 90 };
+  const page = await browser.newPage({ geolocation: point, permissions: ['geolocation'], timezoneId: 'Europe/Oslo' });
+  page.setDefaultTimeout(4000);
+  let nordicAvailable = false, openMeteoAvailable = false;
+  const pointRequests = [];
+  const forecast = ['---------------------------------------------', `forecast_reference_time, ${date / 1000}`,
+    'time[21]', Array.from({ length: 21 }, (_, i) => (date + i * H) / 1000).join(','),
+    'latitude.latitude[1][1]', `[0], ${point.latitude}`, 'longitude.longitude[1][1]', `[0], ${point.longitude}`,
+    'cloud_area_fraction.cloud_area_fraction[21][1][1]', ...Array.from({ length: 21 }, (_, i) => `[${i}][0], 0.15`)].join('\n');
+  await page.clock.setFixedTime(date + 5 * 60e3);
+  await page.route('**/*', async route => {
+    const url = new URL(route.request().url());
+    if (url.hostname === 'api.open-meteo.com') {
+      pointRequests.push(url.searchParams.get('latitude') + ',' + url.searchParams.get('longitude'));
+      return openMeteoAvailable ? route.fulfill({ json: { ...live, timezone: 'Europe/Helsinki' } }) : route.fulfill({ status: 429 });
+    }
+    if (url.hostname === 'thredds.met.no') return nordicAvailable ? route.fulfill({ body: forecast }) : route.fulfill({ status: 503 });
+    if (url.hostname !== 'polar.test') return route.abort();
+    if (url.pathname === '/') return route.fulfill({ body: app, contentType: 'text/html; charset=utf-8' });
+    if (url.pathname === '/data/weather.json') return route.fulfill({ json: {
+      start, builtAt: date, cities: { 3133895: { a: 'u'.repeat(96), b: 'u'.repeat(96) } }
+    } });
+    if (url.pathname.startsWith('/data/fc/')) return route.fulfill({ json: hourly });
+    try {
+      const body = await readFile(new URL(url.pathname.slice(1), site));
+      const contentType = url.pathname.endsWith('.mjs') ? 'text/javascript' : url.pathname.endsWith('.css') ? 'text/css' : 'application/json';
+      return route.fulfill({ body, contentType });
+    } catch { return route.fulfill({ status: 404 }); }
+  });
+  await page.goto('https://polar.test/');
+  await page.locator('#geo-btn').click();
+  await page.locator('#loc-status').getByText(/Using your location/).waitFor();
+  await page.locator('#s-reason').getByText(/cloud forecast is missing/).waitFor();
+  assert.match(await page.locator('#place-name').innerText(), /^Your location/);
+  assert.match(await page.locator('#place-tz').innerText(), /device time/);
+  assert.equal(await page.evaluate(() => window.__AW.buildHours()[0].cloud), null);
+  assert.ok(await page.locator('#chase').isHidden(), 'the test point is outside the Tromsø Chase pilot');
+
+  nordicAvailable = true;
+  await page.clock.setFixedTime(date + 6 * 60e3); // Let the shared MET retry guard expire.
+  await page.locator('#refresh-btn').click();
+  await page.locator('#snap-tag').getByText(/MET Norway/).waitFor();
+  assert.equal(await page.evaluate(() => window.__AW.buildHours()[0].cloud.v), 15);
+  assert.equal(await page.evaluate(() => {
+    const view = window.__AW;
+    return view.decide({ cloud: view.buildHours()[0].cloud, aur: { lvl: 3 }, dark: { lvl: 2 } }).v;
+  }), 'look');
+  await page.clock.setFixedTime(date + 2 * H);
+  assert.equal(await page.evaluate(() => window.__AW.buildHours()[0].cloud), null, 'old MET forecast is withdrawn');
+
+  openMeteoAvailable = true;
+  await page.locator('#refresh-btn').click();
+  await page.locator('#place-tz').getByText(/local time · GMT\+2/).waitFor();
+  assert.equal(await page.evaluate(() => window.__AW.buildHours()[0].cloud.v), 25);
+  assert.ok(await page.locator('#snap-tag').isHidden());
+  assert.ok(pointRequests.includes('69.047,20.796'));
+});

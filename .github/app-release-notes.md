@@ -1,6 +1,10 @@
 **Aurora Watch for Android** combines the aurora forecast and the camera "where to look" guide in one installable app.
 
-**New in 0.3.2**
+**New in 0.3.3**
+
+GPS keeps your actual location. If Open-Meteo is unavailable in the Nordic region, the aurora outlook can use MET Norway’s local cloud forecast. The forecast shows when cloud data is unavailable.
+
+**Fixed in 0.3.2**
 
 Fixed **Use my location** on Android. Tap it and allow location while using the app, or choose a city manually. The app can use GPS when you allow precise location.
 

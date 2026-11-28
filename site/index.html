@@ -90,7 +90,7 @@ h2 { font-family: var(--font-display); font-weight: 600; font-size: 1.15rem; mar
 .place-name { font-family: var(--font-display); font-weight: 700; font-size: 1.6rem; line-height: 1.15; margin: 0; text-wrap: balance; }
 .place-meta { color: var(--muted); font-size: .95rem; display: flex; flex-wrap: wrap; gap: 4px 10px; }
 .place-meta .clock { color: var(--fg); font-weight: 600; }
-.snap-tag { display: inline-flex; align-items: center; gap: 6px; font-size: .85rem; color: var(--warn); }
+.snap-tag:not([hidden]) { display: inline-flex; align-items: center; gap: 6px; font-size: .85rem; color: var(--warn); }
 .loc-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 #geo-btn[hidden] { display: none; }
 .btn {
@@ -671,6 +671,7 @@ body.night .nearby { background: var(--surface); }
 const Q = (() => { try { return new URLSearchParams(location.search); } catch { return new URLSearchParams(); } })();
 const NATIVE = !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform());
 const REMOTE_DATA = 'https://dytschgo.github.io/aurora-watch/data';
+const NORDIC_SOURCE = 'https://docs.api.met.no/doc/thredds';
 // The phone app reads the snapshot GitHub refreshes on a schedule; the copy bundled in the app is the offline fallback.
 const DATA_BASE = (Q.get('data') || 'data').replace(/[^\w\-\/]/g, '');
 const NOW_OFFSET = (() => { const n = Q.get('now'); if (!n) return 0; const t = Date.parse(n); return Number.isFinite(t) ? t - Date.now() : 0; })();
@@ -965,14 +966,12 @@ async function loadSnapshot(onCities) {
   const errors = await Promise.all([
     load('cities.json', 'city list', c => Array.isArray(c) && c.length, c => {
       state.cities = c;
-      if (state.loc) setWxCity(state.loc);
     }).then(error => { onCities?.(); return error; }),
     load('space.json', 'space weather', validSpace, s => {
       if (!state.liveSpace) { state.space = s; state.grid = buildOvationGrid(s.ovation); }
     }),
     load('weather.json', 'weather', validWx, w => {
       if (!state.wx || w.builtAt >= state.wx.builtAt) state.wx = w;
-      if (state.loc) setWxCity(state.loc);
     })
   ]);
   state.loadError = errors.some(Boolean) ? errors.filter(Boolean) : null;
@@ -1033,22 +1032,39 @@ function liveWeather(loc) {
   return loc && state.liveWx?.key === weatherKey(loc) ? state.liveWx : null;
 }
 let weatherRequest = null, weatherLimitedUntil = 0;
+async function updateLocalWeather(loc, manual) {
+  let updated = false;
+  if (manual || Date.now() >= weatherLimitedUntil) {
+    try {
+      const lw = await tryLiveWeather(loc);
+      if (state.loc !== loc) return false;
+      const hasCloud = Boolean(cloudSample(now(), lw));
+      if (hasCloud || wxAt(now(), { start: lw.start, rec: lw.fc })) {
+        state.liveWx = lw;
+        weatherLimitedUntil = 0;
+        if (lw.tz && loc.kind === 'gps') loc.tz = lw.tz;
+        updated = true;
+      }
+      if (hasCloud) return true;
+    } catch (error) {
+      if (error.status === 429) weatherLimitedUntil = Date.now() + 10 * 60e3;
+    }
+  }
+  if (loc.kind !== 'gps' || state.loc !== loc || cloudSample(now(), liveWeather(loc))) return updated;
+  try {
+    const { loadNordic, MAX_WEATHER_AGE } = await import('./chase-data.mjs');
+    if (state.loc !== loc) return false;
+    const forecast = await loadNordic(loc);
+    if (state.loc !== loc) return false;
+    if (forecast) loc.nordic = { ...forecast, expires: forecast.issued + MAX_WEATHER_AGE };
+  } catch { /* Outside the Nordic grid or the backup source is unavailable. */ }
+  return updated;
+}
 function loadLiveWeather(loc, manual = false) {
   if (weatherRequest?.loc === loc && weatherRequest.pending) return weatherRequest.promise;
-  if (!manual && Date.now() < weatherLimitedUntil) return Promise.resolve(false);
   const request = { loc, pending: true };
   weatherRequest = request;
-  request.promise = tryLiveWeather(loc).then(lw => {
-    if (state.loc !== loc) return false;
-    if (!wxAt(now(), { start: lw.start, rec: lw.fc }) && !cloudSample(now(), lw)) return false;
-    state.liveWx = lw;
-    weatherLimitedUntil = 0;
-    if (lw.tz && loc.kind === 'gps') loc.tz = lw.tz;
-    return true;
-  }).catch(error => {
-    if (error.status === 429) weatherLimitedUntil = Date.now() + 10 * 60e3;
-    return false;
-  }).finally(() => {
+  request.promise = updateLocalWeather(loc, manual).finally(() => {
     request.pending = false;
     if (state.loc === loc) render();
   });
@@ -1073,13 +1089,17 @@ function cloudAt(ms) {
   const loc = state.loc; if (!loc) return null;
   const live = liveWeather(loc), wx = state.wx;
   const local = live && cloudSample(ms, live);
-  const snapshot = wx && cloudSample(ms, { start: wx.start, rec: wx.cities[loc.wxCityId] });
+  const snapshot = wx && cloudSample(ms, { start: wx.start, rec: wx.cities[loc.id] });
   if (local && (!snapshot || live.builtAt >= wx.builtAt)) return { ...local, t: live.builtAt, live: true };
-  return snapshot ? { ...snapshot, t: wx.builtAt, live: false } : null;
+  if (snapshot) return { ...snapshot, t: wx.builtAt, live: false };
+  const nordic = loc.nordic;
+  if (!nordic || now() < nordic.issued || now() >= nordic.expires) return null;
+  const hour = nordic.hours.find(item => ms >= item.t && ms < item.t + H);
+  return isNum(hour?.cloud) ? { v: hour.cloud * 100, t: nordic.issued, source: 'nordic', live: !nordic.fallback } : null;
 }
 function weatherIssued() {
   const cloud = cloudAt(now());
-  return cloud ? { t: cloud.t, live: cloud.live } : null;
+  return cloud ? { t: cloud.t, live: cloud.live, source: cloud.source } : null;
 }
 
 /* ---------- Weather forecast ---------- */
@@ -1128,7 +1148,7 @@ function fcSource() {
   const loc = state.loc; if (!loc) return null;
   const lw = liveWeather(loc);
   const live = lw && { start: lw.start, rec: lw.fc, t: lw.builtAt, live: true };
-  const f = fcFiles.get(loc.wxCityId)?.data;
+  const f = fcFiles.get(loc.id)?.data;
   const snapshot = f && { start: f.start, rec: f.rec, t: f.builtAt, live: false };
   const current = src => {
     if (!src?.rec) return false;
@@ -1150,12 +1170,12 @@ function loadFc(id, force = false) {
     .catch(() => { /* Keep the previous forecast if the refresh fails. */ })
     .finally(() => {
       file.pending = null;
-      if (state.loc?.wxCityId === id) render();
+      if (state.loc?.id === id) render();
     });
   return file.pending;
 }
 function weatherPending(loc) {
-  return Boolean(state.loading || fcFiles.get(loc.wxCityId)?.pending || (weatherRequest?.loc === loc && weatherRequest.pending));
+  return Boolean(state.loading || fcFiles.get(loc.id)?.pending || (weatherRequest?.loc === loc && weatherRequest.pending));
 }
 function wxAt(ms, src = fcSource()) {
   if (!src) return null;
@@ -1205,7 +1225,8 @@ function renderWeather(loc) {
   let status = '';
   if (!days.length) {
     const title = pend ? 'Getting your forecast' : 'Weather forecast unavailable';
-    const detail = pend ? `Checking Open-Meteo and saved hourly forecasts for ${loc.label}.`
+    const detail = pend ? 'Checking hourly forecasts for your selected location.'
+      : weatherIssued()?.source === 'nordic' ? 'The MET Norway cloud outlook is available in Simple. The detailed weather forecast is unavailable.'
       : limited ? 'Open-Meteo is limiting requests and there’s no saved forecast for this place. Try again later or choose a nearby city.'
       : `No usable hourly forecast for ${loc.label}. Check your connection or try a nearby city.`;
     status = `<p><strong>${title}</strong></p><p>${esc(detail)}</p>`;
@@ -1287,7 +1308,7 @@ function renderWeather(loc) {
 
   const old = now() - src.t > 30 * H;
   foot.className = 'wx-foot' + (old ? ' old' : '');
-  foot.textContent = `Open-Meteo forecast ${src.live ? 'fetched' : 'saved'} ${ago(src.t)}${old ? ' (old, try Refresh)' : ''}. Times are ${loc.label.split(',')[0]} local time.${!src.live && loc.wxNote ? ` ${loc.wxNote}.` : ''}`;
+  foot.textContent = `Open-Meteo forecast ${src.live ? 'fetched' : 'saved'} ${ago(src.t)}${old ? ' (old, try Refresh)' : ''}. Times are shown in ${loc.tz}.`;
   renderMap(loc, day);
 }
 // Which 3-hour map frame is selected: kept if it's in the chosen day, otherwise now (today) or the frame nearest 23:00 local.
@@ -1628,7 +1649,7 @@ function decide(h) {
   if (d < 2 && a === 0) return { v: 'wait', limit: 'light', score: score(0) - 30 };
   if (a === 0) return { v: 'wait', limit: 'activity', score: score(0) };
   if (c >= 85) return { v: 'wait', limit: 'cloud', score: score(0) };
-  if (a === 3 && c < 40 && d === 2 && !h.cloud.disagree && !h.aur.stale) return { v: 'go', limit: null, score: score(2) };
+  if (a === 3 && c < 40 && d === 2 && h.cloud.source !== 'nordic' && !h.cloud.disagree && !h.aur.stale) return { v: 'go', limit: null, score: score(2) };
   if (d < 2) return { v: 'wait', limit: 'light', score: score(0) - 20 }; // twilight: only bright aurora shows, never the plan
   if (a >= 2 && c < 70) return { v: 'look', limit: null, score: score(1) + (a === 3 ? 5 : 0) };
   if (c >= 70) return { v: 'wait', limit: 'cloud', score: score(0) };
@@ -1684,7 +1705,7 @@ function reason(h, hours, loc) {
   const tz = loc.tz;
   if (h.v === 'nodata') {
     if (h.limit === 'weather') return weatherPending(loc) ? 'Checking the local cloud forecast.'
-      : loc.wxCityId == null && !liveWeather(loc)
+      : loc.kind === 'gps' && !liveWeather(loc)
       ? 'No cloud forecast for this spot. Search for the nearest city to use its forecast.'
       : 'The cloud forecast is missing for this hour.';
     return 'NOAA’s aurora model and Kp forecast are both missing or out of date.';
@@ -1785,10 +1806,12 @@ function renderPlace() {
   $('place-name').textContent = loc.label;
   const t = now();
   $('place-clock').textContent = tTime(t, loc.tz);
-  $('place-tz').textContent = `local time · ${tOffset(t, loc.tz)}`;
+  const clockLabel = loc.kind === 'gps' && !liveWeather(loc)?.tz ? 'device time' : 'local time';
+  $('place-tz').textContent = `${clockLabel} · ${tOffset(t, loc.tz)}`;
   const tag = $('snap-tag');
-  if (loc.wxNote && !weatherIssued()?.live) { tag.hidden = false; tag.innerHTML = I.info.replace('<svg', '<svg width="16" height="16"') + `<span>${esc(loc.wxNote)}</span>`; }
-  else tag.hidden = true;
+  const wi = weatherIssued();
+  tag.hidden = wi?.source !== 'nordic';
+  if (!tag.hidden) tag.textContent = `MET Norway cloud forecast · issued ${ago(wi.t)}`;
   updateChase();
 }
 let lastVerdictText = '', pendingAnnounce = '';
@@ -1850,7 +1873,7 @@ function renderVerdict(loc, hours, h0) {
   if (h0.cloud && h0.cloud.disagree) chips.push(['warn', `Cloud forecasts disagree (${Math.min(h0.cloud.a, h0.cloud.b)}% and ${Math.max(h0.cloud.a, h0.cloud.b)}%)`]);
   const wi = weatherIssued();
   if (wi && t0 - wi.t > 12 * H) chips.push(['warn', `Cloud forecast issued ${ago(wi.t)}`]);
-  if (loc.wxNote && !wi?.live) chips.push(['warn', 'Weather from a nearby city']);
+  if (wi?.source === 'nordic') chips.push(['warn', 'Cloud cover from one model']);
   if (h0.aur?.boosted) chips.push(['', 'Southward Bz may strengthen activity']);
   const low = chips.some(c => c[0] === 'warn');
   if (low && h0.v !== 'nodata') box.classList.add('v-low');
@@ -2198,10 +2221,10 @@ function renderSimple(loc, hours, h0) {
   const near = $('s-near');
   let nearTxt = '';
   const tonight = hours.slice(0, Math.max(tt, 1)).filter(x => x.aur && x.aur.row);
-  if (!chaseView?.covers(loc) && tonight.length && state.wx && !tonight.some(x => x.v === 'go' || x.v === 'look')) {
+  if (!chaseView?.covers(loc) && tonight.length && state.wx && tonight.every(x => x.cloud && x.v !== 'go' && x.v !== 'look')) {
     let best = null;
     for (const c of state.cities) {
-      const rec = state.wx.cities[c.id]; if (!rec || c.id === loc.wxCityId || !isNum(c.mlat)) continue;
+      const rec = state.wx.cities[c.id]; if (!rec || c.id === loc.id || !isNum(c.mlat)) continue;
       const km = haversineKm(loc.lat, loc.lon, c.lat, c.lon); if (km > 250 || km < 15) continue;
       const ok = tonight.filter(x => {
         const i = Math.floor((x.t - state.wx.start) / H) - (rec.off || 0);
@@ -2235,7 +2258,7 @@ function renderSimple(loc, hours, h0) {
   // Freshness, per source
   const sp = state.space, wi = weatherIssued();
   const aT = sp?.ovation?.observed || sp?.builtAt;
-  $('s-updated').textContent = [aT ? `Aurora data ${ago(aT)}` : 'No aurora data', wi ? `cloud forecast ${wi.live ? 'fetched' : 'saved'} ${ago(wi.t)}` : 'no cloud forecast'].join(' · ');
+  $('s-updated').textContent = [aT ? `Aurora data ${ago(aT)}` : 'No aurora data', wi ? `cloud forecast ${wi.source === 'nordic' ? 'issued' : wi.live ? 'fetched' : 'saved'} ${ago(wi.t)}` : 'no cloud forecast'].join(' · ');
 }
 function route() {
   const h = location.hash.slice(1);
@@ -2353,10 +2376,11 @@ function renderReadings(loc) {
 function renderSources(loc) {
   const sp = state.space || {};
   const wi = weatherIssued();
+  const nordic = wi?.source === 'nordic';
   const row = (name, url, kind, t, timeText) => {
     const f = freshness(kind, t);
     const badge = f.cls === 'missing' ? 'Missing' : f.cls === 'live' ? 'Live' : f.cls === 'snap' ? 'Snapshot' : f.word;
-    const lim = { wind: '20 min', ovation: '1 h', kp: '3 h', weather: '6 h', alerts: '2 h' }[kind];
+    const lim = { wind: '20 min', ovation: '1 h', kp: '3 h', weather: nordic ? '2 h' : '6 h', alerts: '2 h' }[kind];
     if (lim && f.cls !== 'missing') timeText = `${timeText} · ${f.fresh ? `counts as fresh for ${lim}` : `older than its ${lim} freshness limit`}`;
     return `<li><span class="s-name">${url ? `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(name)}</a>` : esc(name)}</span><span class="badge ${f.cls}">${esc(badge)}</span><span class="s-time">${esc(timeText)}</span></li>`;
   };
@@ -2365,7 +2389,7 @@ function renderSources(loc) {
   const kf = sp.kpForecast?.rows || [];
   const kfEnd = kf.length ? kf[kf.length - 1].t + 3 * H : null;
   const items = [
-    row('Open-Meteo cloud forecast', 'https://open-meteo.com/en/docs', 'weather', wi?.t, wi ? `Forecast ${wi.live ? 'fetched' : 'saved'} ${tUTC(wi.t)} UTC (${ago(wi.t)}) · ${!wi.live && loc.wxNote ? loc.wxNote : 'for ' + loc.label}` : 'No cloud forecast for this place'),
+    row(nordic ? 'MET Norway Nordic cloud forecast' : 'Open-Meteo cloud forecast', nordic ? NORDIC_SOURCE : 'https://open-meteo.com/en/docs', 'weather', wi?.t, wi ? `Forecast ${nordic ? 'issued' : wi.live ? 'fetched' : 'saved'} ${tUTC(wi.t)} UTC (${ago(wi.t)}) for the selected location` : 'No cloud forecast for this place'),
     row('NOAA OVATION aurora nowcast', 'https://www.swpc.noaa.gov/products/aurora-30-minute-forecast', 'ovation', sp.ovation?.observed, sp.ovation ? `Observed ${tUTC(sp.ovation.observed)} UTC (${ago(sp.ovation.observed)}). Valid for about 30–90 minutes.` : 'Not available'),
     row('NOAA 3-day Kp forecast', 'https://www.swpc.noaa.gov/products/planetary-k-index', 'kp', kfEnd && kfEnd > now() ? now() : kfEnd, kf.length ? `Covers until ${tUTC(kfEnd)} UTC, ${fmt('UTC', { day: 'numeric', month: 'short' }).format(kfEnd)}` : 'Not available'),
     row('NOAA observed Kp', 'https://www.swpc.noaa.gov/products/planetary-k-index', 'kp', ko ? ko.t + 3 * H : null, ko ? `Latest window ended ${tUTC(ko.t + 3 * H)} UTC (${ago(ko.t + 3 * H)})` : 'Not available'),
@@ -2668,45 +2692,20 @@ function cityLabel(c) {
   return region && region !== c.name ? `${c.name}, ${region}` : c.name;
 }
 function setCity(c, note) {
-  state.loc = { kind: 'city', id: c.id, label: cityLabel(c), lat: c.lat, lon: c.lon, tz: c.tz || 'UTC', mlat: isNum(c.mlat) ? c.mlat : locMlat(c.lat, c.lon), wxCityId: c.id, wxNote: null };
+  state.loc = { kind: 'city', id: c.id, label: cityLabel(c), lat: c.lat, lon: c.lon, tz: c.tz || 'UTC', mlat: isNum(c.mlat) ? c.mlat : locMlat(c.lat, c.lon) };
   store.set('aw.loc', { kind: 'city', id: c.id, c });
   afterLocationChange();
-}
-function nearestWx(lat, lon, maxKm = Infinity) {
-  let best = null, bd = Infinity;
-  for (const c of state.cities) {
-    if (!state.wx || !state.wx.cities[c.id]) continue;
-    const d = haversineKm(lat, lon, c.lat, c.lon);
-    if (d < bd) { bd = d; best = c; }
-  }
-  return best && bd <= maxKm ? { ...best, km: bd } : null;
 }
 function setCoords(lat, lon, accuracy) {
   const deviceTz = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { return null; } })();
   const label = `Your location (${Math.abs(lat).toFixed(1)}°${lat >= 0 ? 'N' : 'S'}, ${Math.abs(lon).toFixed(1)}°${lon >= 0 ? 'E' : 'W'})`;
-  state.loc = { kind: 'gps', label, lat, lon, tz: deviceTz || 'UTC', mlat: locMlat(lat, lon), wxCityId: null, wxNote: null };
+  state.loc = { kind: 'gps', label, lat, lon, tz: liveWeather({ lat, lon })?.tz || deviceTz || 'UTC', mlat: locMlat(lat, lon) };
   store.set('aw.loc', { kind: 'gps', lat, lon });
   afterLocationChange();
 }
-function setWxCity(loc) {
-  const { id, lat, lon } = loc;
-  if (loc.kind === 'city' && (!state.wx || state.wx.cities[id])) {
-    loc.wxCityId = id;
-    loc.wxNote = null;
-  } else {
-    const near = nearestWx(lat, lon, loc.kind === 'gps' ? 250 : Infinity);
-    loc.wxCityId = near?.id ?? (loc.kind === 'city' ? id : null);
-    loc.wxNote = near ? `Weather from ${near.name}, ${Math.round(near.km)} km away` : null;
-    if (loc.kind === 'gps' && near) {
-      loc.label = `Near ${near.name}`;
-      loc.tz = liveWeather(loc)?.tz || near.tz || loc.tz;
-    }
-  }
-  loadFc(loc.wxCityId);
-}
 function afterLocationChange() {
   closeList();
-  setWxCity(state.loc);
+  loadFc(state.loc.id);
   loadLiveWeather(state.loc);
   render();
 }
@@ -2823,7 +2822,7 @@ function choose(i) {
 function refreshWeather(manual) {
   const loc = state.loc;
   if (!loc) return;
-  const work = Promise.all([loadLiveWeather(loc, manual), loadFc(loc.wxCityId, true)]);
+  const work = Promise.all([loadLiveWeather(loc, manual), loadFc(loc.id, true)]);
   render();
   return work;
 }
@@ -3000,7 +2999,7 @@ async function boot() {
 
   Sky.init();
   // Start the location forecast independently of NOAA and the regional cloud map.
-  state.loc = { kind: 'city', id: DEFAULT_CITY, label: 'Tromsø, Norway', lat: 69.649, lon: 18.955, tz: 'Europe/Oslo', wxCityId: DEFAULT_CITY, wxNote: null };
+  state.loc = { kind: 'city', id: DEFAULT_CITY, label: 'Tromsø, Norway', lat: 69.649, lon: 18.955, tz: 'Europe/Oslo' };
   const initial = state.loc;
   const saved = store.get('aw.loc');
   const waitForCity = saved?.kind === 'city' && saved.id !== DEFAULT_CITY && !isNum(saved.c?.lat);

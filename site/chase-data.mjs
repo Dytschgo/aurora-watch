@@ -201,9 +201,13 @@ function loadCatalog(refresh) {
   }, 20 * MINUTE, refresh);
 }
 
+export async function loadNordic(loc, refresh = false) {
+  return loadForecast(NORDIC, loc, NORDIC.file, refresh);
+}
+
 export async function loadSky(loc, refresh = false) {
   const [nordic, meps] = await Promise.all([
-    loadForecast(NORDIC, loc, NORDIC.file, refresh),
+    loadNordic(loc, refresh),
     loadCatalog(refresh).then(catalog => catalog && loadForecast(MEPS, loc, catalog.file, refresh))
   ]);
   return { nordic, meps };
