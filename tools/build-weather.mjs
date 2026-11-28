@@ -94,7 +94,8 @@ if (!skipGrid && !landOnly) {
 // ---- 3. Land outlines ----
 // Decode TopoJSON land rings, simplify (Douglas-Peucker, 0.04°), keep rings reaching |lat| >= 30.
 // Output: rings as flat arrays of integer hundredths of a degree, delta-encoded after the first point.
-{
+if (!fs.existsSync(path.join(HERE, 'dl', 'land-50m.json'))) console.log('land: tools/dl/land-50m.json missing, keeping the existing land.json');
+else {
   const topo = JSON.parse(fs.readFileSync(path.join(HERE, 'dl', 'land-50m.json'), 'utf8'));
   const [sx, sy] = topo.transform.scale, [tx, ty] = topo.transform.translate;
   const arcs = topo.arcs.map(a => { let x = 0, y = 0; return a.map(([dx, dy]) => { x += dx; y += dy; return [x * sx + tx, y * sy + ty]; }); });

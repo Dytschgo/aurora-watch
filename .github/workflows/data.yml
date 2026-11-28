@@ -1,0 +1,82 @@
+name: Data
+
+# Refreshes the published snapshot in site/data, then redeploys Pages.
+# Phones on the Pages site also fetch NOAA and Open-Meteo live; this snapshot is the
+# fallback and the only source for the cloud map. The schedule stays well under
+# Open-Meteo's free limit (about 10,000 location-calls a day).
+on:
+  schedule:
+    - cron: '17 */3 * * *'   # NOAA aurora + city cloud cover, every 3 hours
+    - cron: '45 4,16 * * *'  # hourly forecasts per city, twice a day
+    - cron: '5 1 * * *'      # cloud map grid (4,416 points), once a day
+  workflow_dispatch:
+    inputs:
+      what:
+        description: 'What to refresh'
+        type: choice
+        options: [space, forecast, grid, all]
+        default: space
+
+permissions:
+  contents: write
+
+concurrency:
+  group: data
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    outputs:
+      changed: ${{ steps.commit.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Pick job
+        id: pick
+        run: |
+          W="${{ github.event.inputs.what }}"
+          case "${{ github.event.schedule }}" in
+            '17 */3 * * *') W=space ;;
+            '45 4,16 * * *') W=forecast ;;
+            '5 1 * * *') W=grid ;;
+          esac
+          echo "what=${W:-space}" >> "$GITHUB_OUTPUT"
+      - name: NOAA + city cloud cover
+        if: steps.pick.outputs.what == 'space' || steps.pick.outputs.what == 'all'
+        run: node tools/build-data.mjs site
+      - name: Hourly forecasts
+        if: steps.pick.outputs.what == 'forecast' || steps.pick.outputs.what == 'all'
+        run: node tools/build-weather.mjs site --skip-grid
+      - name: Cloud map grid
+        if: steps.pick.outputs.what == 'grid' || steps.pick.outputs.what == 'all'
+        run: node tools/build-weather.mjs site --grid-only
+      - name: Validate
+        run: |
+          node -e "
+            const fs = require('fs');
+            for (const f of ['cities', 'space', 'weather', 'cloudmap', 'land']) JSON.parse(fs.readFileSync('site/data/' + f + '.json', 'utf8'));
+            for (const f of fs.readdirSync('site/data/fc')) JSON.parse(fs.readFileSync('site/data/fc/' + f, 'utf8'));
+            console.log('data ok');
+          "
+      - name: Commit
+        id: commit
+        run: |
+          git add site/data tools/cities-cache.json
+          if git diff --cached --quiet; then echo "changed=false" >> "$GITHUB_OUTPUT"; exit 0; fi
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "Data: refresh ${{ steps.pick.outputs.what }} ($(date -u +%Y-%m-%dT%H:%MZ))"
+          git pull -q --rebase && git push -q
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+
+  deploy:
+    needs: refresh
+    if: needs.refresh.outputs.changed == 'true'
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/pages.yml

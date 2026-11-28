@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
@@ -22,6 +23,8 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main # when called after a data commit, deploy that commit, not the trigger's
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -32,6 +35,7 @@ jobs:
         run: |
           mkdir -p _site/sdk
           cp -r site/. _site/
+          node tools/pages-wrap.mjs _site/index.html
           cp -r sdk/src sdk/dist sdk/examples _site/sdk/
           touch _site/.nojekyll
       - uses: actions/configure-pages@v5

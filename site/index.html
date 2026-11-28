@@ -2722,7 +2722,20 @@ async function boot() {
 
   setInterval(() => renderPlace(), 30e3);
   setInterval(() => render(), 120e3);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) render(); });
+  // Keep data fresh without a tap: re-check live sources (and the published snapshot) every
+  // 10 minutes while visible, and right away when the phone comes back after 5+ minutes away.
+  let lastAuto = Date.now(), autoBusy = false;
+  const autoRefresh = async (minGap) => {
+    if (document.hidden || autoBusy || Date.now() - lastAuto < minGap) return;
+    autoBusy = true; lastAuto = Date.now();
+    try {
+      await refresh(false);
+      const loc = state.loc;
+      if (loc) { try { const lw = await tryLiveWeather(loc); if (state.loc === loc) { state.liveWx = lw; if (lw.tz && loc.kind === 'gps') loc.tz = lw.tz; render(); } } catch { /* snapshot stays */ } }
+    } finally { autoBusy = false; }
+  };
+  setInterval(() => autoRefresh(10 * 60e3 - 5e3), 60e3);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { render(); autoRefresh(5 * 60e3); } });
 }
 window.__AW = { Sky, showHour, setCity, lookGuide, route, state, buildHours, sunMoon, magLat, kpReach, ovationReach, parseAlerts, kpStr, norm, utc, decide, solarWind, render };
 boot();

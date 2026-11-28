@@ -1,0 +1,14 @@
+{
+  "name": "Aurora Watch",
+  "short_name": "Aurora",
+  "description": "Can I see the aurora from here, and when is my next best chance?",
+  "start_url": "../",
+  "scope": "../",
+  "display": "standalone",
+  "background_color": "#050b16",
+  "theme_color": "#050b16",
+  "icons": [
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}
