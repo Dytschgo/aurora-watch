@@ -23,6 +23,8 @@ export interface Guidance {
   tilt: number | null;
   onTarget: boolean;
   text: string;
+  /** The same cue in plain words, for screen readers. */
+  speech: string;
 }
 
 export interface Theme {
@@ -31,7 +33,7 @@ export interface Theme {
 
 export interface StatusMessage {
   code:
-    | 'static' | 'requesting' | 'calibrate-flat' | 'waiting' | 'live' | 'rotate-portrait'
+    | 'static' | 'requesting' | 'calibrate-flat' | 'lift' | 'waiting' | 'live' | 'rotate-portrait'
     | 'unsupported' | 'insecure' | 'denied' | 'front-only' | 'timeout' | 'stopped' | 'ended';
   message: string;
 }
@@ -84,11 +86,19 @@ export interface LensOptions {
   altitudeKm?: number;
   theme?: Theme;
   showCue?: boolean;
+  /** Read cue changes to screen readers (polite live region, throttled). Default true. */
+  announce?: boolean;
+  /** After the camera opens, release it if no usable compass reading arrives in this time. */
   timeoutMs?: number;
+  /** Drop the pose when sensor readings stop for this long. Default 3000. */
+  staleMs?: number;
 }
 
 export interface LensState {
   mode: 'static' | 'live' | 'simulated';
+  session: 'idle' | 'starting' | 'aiming' | 'live';
+  /** True while the camera session is owned (starting, aiming or live). */
+  active: boolean;
   target: Target & { magneticBearing: number | null; magneticEstimate: boolean };
   pose: Pose | null;
   guidance: Guidance | null;
@@ -107,7 +117,7 @@ export interface AuroraLens {
   on(type: 'status', fn: (s: StatusMessage) => void): () => void;
   off(type: string, fn: (...args: any[]) => void): void;
   destroy(): void;
-  elements: { root: HTMLDivElement; video: HTMLVideoElement; canvas: HTMLCanvasElement; cue: HTMLParagraphElement };
+  elements: { root: HTMLDivElement; video: HTMLVideoElement; canvas: HTMLCanvasElement; cue: HTMLParagraphElement; speech: HTMLParagraphElement };
 }
 export declare function createAuroraLens(container: HTMLElement, options: LensOptions): AuroraLens;
 

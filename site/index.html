@@ -512,7 +512,7 @@ body.night .nearby { background: var(--surface); }
           <svg class="compass" id="compass" viewBox="0 0 120 120" aria-hidden="true"></svg>
           <div class="look-text"><p class="look-main" id="look-main"></p><p class="look-sub" id="look-sub"></p></div>
         </div>
-        <button type="button" class="cam-btn" id="cam-btn" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>Point my camera</button>
+        <button type="button" class="cam-btn" id="cam-btn" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>Open camera guide</button>
       </div>
     </section>
     <p class="nearby" id="s-near" hidden></p>
@@ -2646,18 +2646,17 @@ function loadLens() {
 function camDialog() {
   let d = $('cam-dlg'); if (d) return d;
   d = document.createElement('dialog'); d.id = 'cam-dlg'; d.className = 'cam-dlg'; d.setAttribute('aria-labelledby', 'cam-h');
-  d.innerHTML = `<div class="cam-top"><h2 id="cam-h">Point your camera</h2><button type="button" class="icon-btn" id="cam-close" aria-label="Close camera"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  d.innerHTML = `<div class="cam-top"><h2 id="cam-h">Camera guide</h2><button type="button" class="icon-btn" id="cam-close" aria-label="Close camera"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
     <div class="cam-view" id="cam-view"></div>
     <div class="cam-foot"><p class="cam-target" id="cam-target"></p><p class="cam-status" id="cam-status" role="status"></p>
       <button type="button" class="cam-btn" id="cam-toggle">Start camera</button>
-      <p class="cam-note">A rough guide: phone compasses can be 10° or more off near metal or a magnetic case. On iPhone, hold the phone flat for a moment first.</p></div>`;
+      <p class="cam-note">A rough guide: phone compasses can be 10° or more off near metal or a magnetic case.</p></div>`;
   document.body.append(d);
   $('cam-close').addEventListener('click', () => d.close());
   d.addEventListener('close', () => { if (camLens) camLens.destroy(); camLens = null; const b = $('cam-btn'); if (b && !b.hidden) b.focus(); });
   $('cam-toggle').addEventListener('click', () => {
     if (!camLens) return;
-    const st = camLens.state, busy = st && (st.mode === 'live' || ['requesting', 'waiting', 'calibrate-flat'].includes(st.status.code));
-    if (busy) camLens.stop(); else camLens.start();
+    if (camLens.state && camLens.state.active) camLens.stop(); else camLens.start();
   });
   return d;
 }
@@ -2673,8 +2672,8 @@ function openCamera(autostart) {
     if (st.mode === 'live' && st.target.magneticEstimate && st.target.direction !== 'overhead') t = t.replace(/^Face \w+/, `Face magnetic ${st.target.direction}`);
     $('cam-target').textContent = `${g.label}, ${g.when}: ${t}`;
     $('cam-status').textContent = st.status.message;
-    const busy = st.mode === 'live' || ['requesting', 'waiting', 'calibrate-flat'].includes(st.status.code);
-    $('cam-toggle').textContent = busy ? 'Stop camera' : 'Start camera';
+    // One source of truth: the SDK's session says whether the camera is owned (starting, aiming or live).
+    $('cam-toggle').textContent = st.active ? 'Stop camera' : 'Start camera';
   });
   if (!d.open) d.showModal();
   // Called straight from the tap so iPhone's motion permission prompt is allowed.
@@ -2694,7 +2693,10 @@ async function boot() {
     if (!on) render();
   });
   $('refresh-btn').addEventListener('click', () => refresh(true));
-  $('cam-btn').addEventListener('click', () => { if (lensMod) openCamera(true); else loadLens().then(() => openCamera(false)).catch(() => {}); });
+  $('cam-btn').addEventListener('click', () => {
+    if (lensMod) openCamera(true);
+    else loadLens().then(() => openCamera(false)).catch(() => showLocStatus('The camera guide couldn’t load. Use the compass direction above instead.', 'warn'));
+  });
   $('unit-btn').addEventListener('click', () => { units = units === 'imperial' ? 'metric' : 'imperial'; store.set('aw.units', units); render(); });
   $('wx-days').addEventListener('click', e => {
     const b = e.target.closest('button[data-day]'); if (!b || !state.loc) return;

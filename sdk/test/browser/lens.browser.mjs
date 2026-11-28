@@ -1,0 +1,106 @@
+// Real-browser tests for the lens session (fake camera stream + synthetic orientation events).
+// Needs Chrome/Chromium: set CHROME=/path/to/chrome if it isn't at a standard location.
+// Run: npm run test:browser
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const sdk = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+const CANDIDATES = [process.env.CHROME, 'C:/Program Files/Google/Chrome/Application/chrome.exe',
+  '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser',
+  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'].filter(Boolean);
+const chromePath = CANDIDATES.find((p) => fs.existsSync(p));
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+test('lens session in a real browser', { skip: !chromePath && 'Chrome not found (set CHROME)' }, async (t) => {
+  const server = http.createServer((req, res) => {
+    const f = path.join(sdk, decodeURIComponent(req.url.split('?')[0]));
+    if (!f.startsWith(sdk) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); res.end(); return; }
+    res.writeHead(200, { 'Content-Type': f.endsWith('.js') ? 'text/javascript' : 'text/html' });
+    fs.createReadStream(f).pipe(res);
+  }).listen(0);
+  const port = server.address().port;
+  const prof = fs.mkdtempSync(path.join(fs.realpathSync(process.env.TEMP || '/tmp'), 'lens-'));
+  const chrome = spawn(chromePath, ['--headless=new', '--disable-gpu', '--no-sandbox', '--remote-debugging-port=0',
+    `--user-data-dir=${prof}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
+  const wsUrl = await new Promise((resolve, reject) => {
+    let buf = ''; chrome.stderr.on('data', (d) => { buf += d; const m = buf.match(/ws:\/\/[^\s]+/); if (m) resolve(m[0]); });
+    setTimeout(() => reject(new Error('Chrome did not start')), 15000);
+  });
+  const browser = new WebSocket(wsUrl);
+  await new Promise((r) => browser.addEventListener('open', r));
+  let id = 0; const pending = new Map();
+  browser.addEventListener('message', (e) => { const m = JSON.parse(e.data); if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); } });
+  const send = (method, params = {}, sessionId) => new Promise((r) => { const i = ++id; pending.set(i, r); browser.send(JSON.stringify({ id: i, method, params, sessionId })); });
+  const { result: { targetId } } = await send('Target.createTarget', { url: 'about:blank' });
+  const { result: { sessionId } } = await send('Target.attachToTarget', { targetId, flatten: true });
+  const ev = async (expr) => {
+    const r = await send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true }, sessionId);
+    if (r.result?.exceptionDetails) throw new Error(r.result.exceptionDetails.exception?.description || 'eval failed');
+    return r.result?.result?.value;
+  };
+  t.after(() => { browser.close(); chrome.kill(); server.close(); });
+
+  await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true }, sessionId);
+  await send('Page.navigate', { url: `http://localhost:${port}/test/browser/harness.html` }, sessionId);
+  for (let i = 0; i < 50 && !(await ev('window.ready === true')); i++) await sleep(100);
+  const st = () => ev('JSON.stringify({ s: L.state.session, m: L.state.mode, c: L.state.status.code, g: L.state.guidance && L.state.guidance.text, sp: L.elements.speech.textContent })').then(JSON.parse);
+
+  await t.test('a camera granted after the timeout window is still watched, then released', async () => {
+    await ev('T.make({ timeoutMs: 500 }); T.setDelay(900); true');
+    assert.equal(await ev('L.start()'), true);
+    assert.equal((await st()).s, 'aiming');
+    await sleep(700);
+    const s = await st();
+    assert.equal(s.s, 'idle'); assert.equal(s.c, 'timeout');
+    assert.equal(await ev('T.tracksLive()'), 0, 'camera track stopped');
+  });
+
+  await t.test('stop() during a pending camera request releases the late stream', async () => {
+    await ev('T.make({}); T.setDelay(400); window.p = L.start(); true');
+    await sleep(50);
+    await ev('L.stop(); true');
+    assert.equal(await ev('window.p'), false);
+    await sleep(100);
+    assert.equal(await ev('T.tracksLive()'), 0);
+    assert.equal((await st()).s, 'idle');
+  });
+
+  await t.test('flat calibration sample is not live; upright pose is', async () => {
+    await ev('T.make({ timeoutMs: 0 }); T.setDelay(0); true');
+    await ev('L.start()');
+    await ev('T.orient(0, 0, 0); T.sleep(80)');
+    let s = await st();
+    assert.equal(s.s, 'aiming'); assert.equal(s.c, 'lift'); assert.match(s.g, /^Lift the phone/);
+    await ev('T.orient(0, 100, 0); T.sleep(80)');
+    s = await st();
+    assert.equal(s.s, 'live'); assert.equal(s.m, 'live'); assert.match(s.g, /Turn|Tilt|Aim/);
+  });
+
+  await t.test('stale readings drop the pose and stop guidance', async () => {
+    await ev('T.make({ timeoutMs: 0, staleMs: 300 }); true');
+    await ev('L.start()');
+    await ev('T.orient(0, 100, 0); T.sleep(80)');
+    assert.equal((await st()).s, 'live');
+    await sleep(1400);
+    const s = await st();
+    assert.equal(s.s, 'aiming'); assert.equal(s.c, 'waiting'); assert.equal(s.m, 'static');
+    assert.equal(await ev('L.state.active'), true, 'camera session is still owned, so the stop control stays');
+  });
+
+  await t.test('screen readers get the cue as words', async () => {
+    await ev('T.make({ timeoutMs: 0 }); true');
+    await ev('L.start()');
+    await ev('T.orient(40, 100, 0); T.sleep(150)');
+    const s = await st();
+    assert.match(s.sp, /^(Turn|Tilt|On target)/);
+    assert.doesNotMatch(s.sp, /[←→↑↓]/);
+    await ev('L.destroy(); true');
+    assert.equal(await ev('document.querySelector(".aurora-lens")'), null);
+    assert.equal(await ev('T.tracksLive()'), 0);
+  });
+});

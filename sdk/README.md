@@ -1,9 +1,9 @@
 # Aurora Lens SDK
 
-Point a phone camera at where the aurora should be. Aurora Lens opens the rear camera, reads the compass and tilt sensors, and draws a horizon line, a target dot and "Turn right → 12° · ↑ Tilt up 5°" cues on top of the video. Without a camera it falls back to a static compass with an arrow.
+Point a phone camera toward where a forecast says the aurora's lower edge should appear. Aurora Lens opens the rear camera, reads the compass and tilt sensors, and draws a horizon line, a target dot and "Turn right → 12° · ↑ Tilt up 5°" cues on top of the video. The same cues are read out to screen readers in words. Without a camera or sensors it falls back to a static compass with an arrow.
 
 - Zero dependencies, about 27 KB unminified.
-- Works on iPhone (Safari 13+) and Android (Chrome).
+- Built for iPhone Safari (13+) and Android Chrome. It needs `getUserMedia` with a rear camera, plus `DeviceOrientationEvent` with either `webkitCompassHeading` (iOS) or `deviceorientationabsolute` (Android). Automated tests use a fake camera and synthetic sensor events; it hasn't been verified across many physical phones yet.
 - Ships as an ES module, a classic `<script>` build and TypeScript types.
 
 It needs a **secure, top-level page**: HTTPS, or `localhost` while developing. It can also run inside a native app's WebView that allows camera and motion access (see [Native apps](#native-apps)). It does **not** work inside sandboxed iframes such as the claude.ai artifact viewer.
@@ -79,12 +79,14 @@ The bearing points toward the geomagnetic pole (80.8° N, 72.7° W), or away fro
 | `altitudeKm` | `105` | Assumed height of the aurora's lower edge. |
 | `showCue` | `true` | Show the turn/tilt pill on the video. |
 | `theme` | `DEFAULT_THEME` | `{ ink, muted, accent, star, shadow, font }`. |
-| `timeoutMs` | `15000` | Give up when no compass reading arrives in this time. |
+| `timeoutMs` | `15000` | After the camera opens, give up and release it if no usable compass reading arrives in this time. |
+| `staleMs` | `3000` | Drop the pose and pause guidance when sensor readings stop for this long. |
+| `announce` | `true` | Read cue changes to screen readers through a polite live region, at most every 2.5 s. |
 
 | Lens method | |
 |---|---|
-| `start()` | Ask for motion and camera access, then go live. Call it from a tap. Resolves `true` when live. |
-| `stop()` | Release the camera and sensors and return to the static compass. |
+| `start()` | Ask for motion and camera access. Call it from a tap. Resolves `true` once the camera and sensors are running (`state.session` is `'aiming'`). Guidance starts when the first usable compass reading arrives (`'live'`). Resolves `false` on denial or failure. |
+| `stop()` | Release the camera and sensors, and cancel a start still waiting on permissions. Returns to the static compass. |
 | `set(partialOptions)` | Change any option, for example when a new forecast arrives. |
 | `simulate({ heading, pitch, roll?, time? })` | Drive the overlay without sensors, for demos and tests. Pass `null` to end the simulation. |
 | `recalibrate()` | iPhone: forget the compass anchor. The next time the phone is held flat sets it again. |
@@ -95,7 +97,9 @@ The `change` state has these fields:
 
 ```ts
 {
-  mode: 'static' | 'live' | 'simulated',
+  mode: 'static' | 'live' | 'simulated',      // what is drawn
+  session: 'idle' | 'starting' | 'aiming' | 'live', // camera ownership and readiness
+  active: boolean,                            // session !== 'idle': show a Stop control
   target: { bearing, elevation, direction, text, magneticBearing, magneticEstimate },
   pose: { heading, pitch, roll } | null,
   guidance: { turn, tilt, onTarget, text } | null,
@@ -104,7 +108,9 @@ The `change` state has these fields:
 }
 ```
 
-`status.code` is one of `static`, `requesting`, `calibrate-flat`, `waiting`, `live`, `rotate-portrait`, `unsupported`, `insecure`, `denied`, `front-only`, `timeout`, `stopped` or `ended`.
+`status.code` is one of `static`, `requesting`, `calibrate-flat`, `lift`, `waiting`, `live`, `rotate-portrait`, `unsupported`, `insecure`, `denied`, `front-only`, `timeout`, `stopped` or `ended`.
+
+When the phone has no compass heading (lying flat, or pointing straight up or down), the cue asks the user to lift the phone, and bearing-dependent marks are hidden rather than drawn against a guessed north.
 
 ### Building blocks (for your own UI)
 
@@ -132,15 +138,17 @@ Aurora Lens is web code. To use it in an app store app, load it in a WebView or 
 
 Treat the arrow and the horizon as rough guides.
 
+- The elevation is an estimate. It assumes the aurora's lower edge is 105 km up (`altitudeKm`) and uses your `latGap` from the forecast.
 - Phone compasses can be off by 10° or more near metal or a magnetic case, and the error grows at very high latitudes (Svalbard).
 - The 60° field of view is nominal, and browsers crop video differently.
 - Star positions are rounded J2000 coordinates and need your local declination.
-- Physical iOS and Android devices have not been tested yet. Sensor handling is covered by synthetic events in `test/`.
+- Physical iOS and Android devices have only had limited testing. Sensor handling, permission order, timeouts and camera release are covered by synthetic events in `test/` and a real-browser test in `test/browser/`.
 
 ## Develop
 
 ```sh
 npm test         # unit tests (geometry, sensors, script build)
+npm run test:browser   # lens session in headless Chrome (fake camera; set CHROME= if needed)
 npm run build    # writes dist/
 python -m http.server 8080   # then open http://localhost:8080/examples/
 ```

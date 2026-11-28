@@ -5,7 +5,7 @@
  * MIT License.
  */
 
-export const VERSION = '0.1.0';
+export const VERSION = '0.2.0';
 
 // ---------------------------------------------------------------------------
 // Small helpers
@@ -141,6 +141,7 @@ export function projectToScreen(azimuth, altitude, pose, width, height, fov = 60
   const cx = width / 2, cy = height / 2;
   const focal = cx / Math.tan(radians(fov / 2));
   const pitch = radians(pose.pitch), roll = radians(pose.roll || 0);
+  if (pose.heading == null && altitude < 89.5) return null; // no heading: only the zenith has a known place
   const angle = radians(signed(azimuth - (pose.heading ?? 0)));
   const alt = radians(altitude);
   const side = Math.sin(angle) * Math.cos(alt);
@@ -161,15 +162,28 @@ export function projectToScreen(azimuth, altitude, pose, width, height, fov = 60
  * as on target. Returns { turn, tilt, onTarget, text }.
  */
 export function guidance(target, pose, tolerance = 4) {
-  const offset = pose.heading === null || target.bearing == null ? null : signed(target.bearing - pose.heading);
   const tiltBy = target.elevation == null || target.elevation < 0 ? null : target.elevation - pose.pitch;
+  // A target with a bearing can't be aimed at without a heading: say so instead of guessing north.
+  if (target.bearing != null && pose.heading == null) {
+    return { turn: null, tilt: tiltBy, onTarget: false, text: 'Lift the phone upright to get a compass heading',
+      speech: 'Lift the phone upright to get a compass heading.' };
+  }
+  const offset = target.bearing == null ? null : signed(target.bearing - pose.heading);
   const turn = offset === null || Math.abs(offset) <= tolerance ? 0 : offset;
   const tilt = tiltBy === null || Math.abs(tiltBy) <= tolerance ? 0 : tiltBy;
-  const parts = [];
-  if (turn) parts.push(turn < 0 ? `← Turn left ${Math.round(-turn)}°` : `Turn right → ${Math.round(turn)}°`);
-  if (tilt) parts.push(tilt > 0 ? `↑ Tilt up ${Math.round(tilt)}°` : `↓ Tilt down ${Math.round(-tilt)}°`);
+  const parts = [], said = [];
+  if (turn) {
+    parts.push(turn < 0 ? `← Turn left ${Math.round(-turn)}°` : `Turn right → ${Math.round(turn)}°`);
+    said.push(`turn ${turn < 0 ? 'left' : 'right'} ${Math.round(Math.abs(turn))} degrees`);
+  }
+  if (tilt) {
+    parts.push(tilt > 0 ? `↑ Tilt up ${Math.round(tilt)}°` : `↓ Tilt down ${Math.round(-tilt)}°`);
+    said.push(`tilt ${tilt > 0 ? 'up' : 'down'} ${Math.round(Math.abs(tilt))} degrees`);
+  }
   const onTarget = !parts.length && tiltBy !== null;
-  return { turn: offset, tilt: tiltBy, onTarget, text: parts.join(' · ') || (onTarget ? 'Aim steady' : 'Scan the sky') };
+  const idle = onTarget ? 'Aim steady' : 'Scan the sky';
+  const speech = said.length ? said.join(', ').replace(/^./, (c) => c.toUpperCase()) + '.' : onTarget ? 'On target. Hold steady.' : 'Scan the sky.';
+  return { turn: offset, tilt: tiltBy, onTarget, text: parts.join(' · ') || idle, speech };
 }
 
 // ---------------------------------------------------------------------------
@@ -184,7 +198,7 @@ const portrait = (win) => !win.matchMedia || win.matchMedia('(orientation: portr
  *   const t = createOrientationTracker({ onPose, onStatus });
  *   button.onclick = () => t.start();   // must run inside a user tap
  *
- * Status codes: 'requesting', 'calibrate-flat', 'waiting', 'live',
+ * Status codes: 'requesting', 'calibrate-flat', 'lift', 'waiting', 'live',
  * 'rotate-portrait', 'unsupported', 'denied', 'timeout', 'stopped'.
  * Poses are { heading (magnetic), pitch, roll, source: 'ios'|'absolute' }.
  */
@@ -211,9 +225,10 @@ export function createOrientationTracker({ onPose = () => {}, onStatus = () => {
       }
       yawOffset = wrap(compass + alpha);
     }
-    clearTimeout(timer);
-    status('live', 'Live');
-    onPose({ ...poseFromOrientation({ alpha, beta, gamma }, ios ? yawOffset : 0), source: ios ? 'ios' : 'absolute' });
+    const p = poseFromOrientation({ alpha, beta, gamma }, ios ? yawOffset : 0);
+    if (p.heading !== null) { clearTimeout(timer); status('live', 'Live'); }
+    else status('lift', 'Compass set. Lift the phone upright to aim.');
+    onPose({ ...p, source: ios ? 'ios' : 'absolute' });
   }
 
   async function start() {
@@ -379,14 +394,15 @@ export function drawOverlay(ctx, width, height, { pose, target, stars = null, fo
  * Options: lat, lon, direction ('north'|'south'|'overhead'), latGap,
  * declination (degrees, east positive; needed for true-north stars and an
  * exact bearing in live mode), stars (bool), fov (60), altitudeKm (105),
- * theme, showCue (true), timeoutMs (15000).
+ * theme, showCue (true), announce (true: screen-reader cue), timeoutMs (15000),
+ * staleMs (3000: drop the pose when readings stop).
  */
 export function createAuroraLens(container, options = {}) {
   if (!container) throw new Error('createAuroraLens: container element is required');
   const doc = container.ownerDocument;
   const win = doc.defaultView;
   let opts = { direction: 'north', latGap: null, declination: null, stars: false, fov: 60, altitudeKm: 105,
-    theme: DEFAULT_THEME, showCue: true, timeoutMs: 15000, ...options };
+    theme: DEFAULT_THEME, showCue: true, announce: true, timeoutMs: 15000, staleMs: 3000, ...options };
 
   const root = doc.createElement('div');
   root.className = 'aurora-lens';
@@ -400,25 +416,36 @@ export function createAuroraLens(container, options = {}) {
   cue.className = 'aurora-lens-cue'; cue.setAttribute('aria-hidden', 'true'); cue.hidden = true;
   cue.style.cssText = 'align-self:start;justify-self:center;z-index:1;margin:.75rem;padding:.3rem .7rem;border-radius:.5rem;'
     + 'background:rgba(11,22,35,.85);color:#9af2c9;font:650 1rem system-ui,sans-serif;text-align:center;';
+  // Screen-reader equivalent of the visual cue, throttled so sensor jitter can't flood it.
+  const speech = doc.createElement('p');
+  speech.className = 'aurora-lens-speech'; speech.setAttribute('role', 'status'); speech.setAttribute('aria-live', 'polite');
+  speech.style.cssText = 'position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;';
   for (const el of [video, canvas, cue]) { el.style.gridArea = '1 / 1'; el.style.minWidth = '0'; el.style.minHeight = '0'; }
   video.style.cssText += ';width:100%;height:100%;object-fit:cover;';
   canvas.style.cssText += ';width:100%;height:100%;';
-  root.append(video, canvas, cue);
+  root.append(video, canvas, cue, speech);
   container.append(root);
   const ctx = canvas.getContext('2d');
 
   const listeners = new Map();
   const emit = (type, payload) => (listeners.get(type) || []).forEach((fn) => fn(payload));
-  let camera = null, pose = null, sim = null, frame = 0, statusMsg = { code: 'static', message: 'Static compass. Start the camera for live guidance.' };
-  let stopping = false, startToken = 0;
+  // session: 'idle' → 'starting' (permissions) → 'aiming' (camera on, no usable compass yet) → 'live'.
+  let session = 'idle', camera = null, pose = null, lastPoseAt = 0, sim = null, frame = 0, startToken = 0;
+  let watchdog = 0, staleTimer = 0, spokenText = '', spokenAt = 0, speakTimer = 0;
+  let statusMsg = { code: 'static', message: 'Static compass. Start the camera for live guidance.' };
+
+  const needsHeading = () => opts.direction !== 'overhead';
+  const usable = (p) => p && (p.heading !== null || !needsHeading());
 
   const tracker = createOrientationTracker({
-    target: win, timeoutMs: opts.timeoutMs,
-    onPose: (p) => { pose = p; schedule(); },
+    target: win, timeoutMs: 0, // the lens runs its own watchdog, armed once the camera is on
+    onPose: (p) => {
+      pose = p; lastPoseAt = Date.now();
+      if (usable(p)) { clearTimeout(watchdog); watchdog = 0; }
+      updateSession(); schedule();
+    },
     onStatus: (s) => {
-      if (s.code === 'timeout') { endCamera(); setStatus('timeout', 'Compass or tilt unavailable. Showing the static compass.'); return; }
-      if (s.code !== 'stopped' && s.code !== 'live') setStatus(s.code, s.message);
-      if (s.code === 'live') setStatus('live', 'Live camera · Approximate guide');
+      if (s.code === 'rotate-portrait' || s.code === 'calibrate-flat') setStatus(s.code, s.message);
     },
   });
 
@@ -427,7 +454,36 @@ export function createAuroraLens(container, options = {}) {
     statusMsg = { code, message }; emit('status', statusMsg); schedule();
   }
 
+  function armWatchdog() {
+    clearTimeout(watchdog);
+    if (opts.timeoutMs > 0) watchdog = setTimeout(() => {
+      halt('timeout', 'No compass reading arrived. Showing the static compass.');
+    }, opts.timeoutMs);
+  }
+
+  // Derives session + status from what we actually have: camera, a fresh pose, and whether it can aim.
+  function updateSession() {
+    if (session === 'idle' || session === 'starting' || !camera) return;
+    if (!portrait(win)) { setStatus('rotate-portrait', 'Turn the phone upright (portrait) to aim.'); return; }
+    const fresh = pose && Date.now() - lastPoseAt <= opts.staleMs;
+    if (fresh && usable(pose)) { session = 'live'; setStatus('live', 'Live camera · Approximate guide'); return; }
+    session = 'aiming';
+    if (fresh && pose.heading === null) setStatus('lift', 'Compass set. Lift the phone upright to aim.');
+    else if (pose && !fresh) setStatus('waiting', 'Compass readings paused. Hold the phone steady for a moment.');
+    else if (statusMsg.code !== 'calibrate-flat') setStatus('waiting', 'Waiting for compass and tilt…');
+  }
+
   function schedule() { if (!frame) frame = win.requestAnimationFrame(render); }
+
+  function speak(guide, mode) {
+    if (!opts.announce) return;
+    const text = mode === 'static' || !guide ? '' : guide.speech;
+    if (!text || text === spokenText) return;
+    const wait = 2500 - (Date.now() - spokenAt);
+    clearTimeout(speakTimer);
+    const say = () => { spokenText = text; spokenAt = Date.now(); speech.textContent = text; };
+    if (wait <= 0 || guide.onTarget) say(); else speakTimer = setTimeout(say, wait);
+  }
 
   let last = null;
   function render() {
@@ -440,7 +496,8 @@ export function createAuroraLens(container, options = {}) {
     ctx.clearRect(0, 0, w, h);
 
     const target = auroraTarget(opts);
-    const activePose = sim || (camera && pose && portrait(win) ? pose : null);
+    const fresh = pose && Date.now() - lastPoseAt <= opts.staleMs;
+    const activePose = sim || (camera && fresh && portrait(win) ? pose : null);
     const mode = sim ? 'simulated' : activePose ? 'live' : 'static';
     const magnetic = mode === 'live';
     // In live mode the device reports MAGNETIC heading. Convert the target to
@@ -449,7 +506,7 @@ export function createAuroraLens(container, options = {}) {
     if (magnetic && target.bearing !== null) {
       aim = { ...target, bearing: opts.declination == null ? (opts.direction === 'north' ? 0 : 180) : wrap(target.bearing - opts.declination) };
     }
-    video.hidden = mode !== 'live';
+    video.hidden = !camera;
     let visible = null, guide = null;
     if (activePose) {
       const trueHeading = !magnetic ? activePose.heading
@@ -462,80 +519,106 @@ export function createAuroraLens(container, options = {}) {
           theme: opts.theme, horizon: false, stars: { lat: opts.lat, lon: opts.lon, time: sim?.time } });
       }
       guide = guidance(aim, activePose);
-    } else {
+    } else if (!camera) {
       drawCompass(ctx, w, h, target, opts.theme);
     }
     cue.hidden = !opts.showCue || !guide;
     if (guide && cue.textContent !== guide.text) cue.textContent = guide.text;
+    speak(guide, mode);
 
     const state = {
-      mode, target: { ...target, magneticBearing: magnetic ? aim.bearing : null, magneticEstimate: magnetic && opts.declination == null },
+      mode, session, active: session !== 'idle',
+      target: { ...target, magneticBearing: magnetic ? aim.bearing : null, magneticEstimate: magnetic && opts.declination == null },
       pose: activePose, guidance: guide, visibleStars: visible, status: statusMsg,
     };
-    const key = JSON.stringify([mode, target.text, guide?.text, visible, statusMsg.code, statusMsg.message,
+    const key = JSON.stringify([mode, session, target.text, guide?.text, visible, statusMsg.code, statusMsg.message,
       activePose && Math.round(activePose.heading ?? -1), activePose && Math.round(activePose.pitch)]);
     if (key !== last) { last = key; emit('change', state); }
     lens.state = state;
   }
 
-  function endCamera() {
+  // Ends any session (pending or running) and releases camera + sensors.
+  function halt(code, message) {
+    startToken++;
+    const had = session !== 'idle';
+    session = 'idle';
+    clearTimeout(watchdog); clearInterval(staleTimer); clearTimeout(speakTimer); watchdog = 0; staleTimer = 0;
     tracker.stop();
     camera?.stop(); camera = null; pose = null; video.hidden = true;
+    spokenText = ''; speech.textContent = '';
+    if (had || code !== 'stopped') setStatus(code, message);
+    schedule();
   }
 
   const lens = {
     state: null,
-    /** Start camera + sensors. Call from a user gesture (tap/click). Resolves true when live. */
+    /**
+     * Start camera + sensors. Call from a user gesture (tap/click).
+     * Resolves true once the camera and sensors are running (state.session 'aiming');
+     * guidance starts when the first usable compass reading arrives (state.session 'live').
+     */
     async start() {
-      if (camera || stopping) return !!camera;
-      const token = ++startToken;
+      if (session !== 'idle') return true;
       if (!portrait(win)) { setStatus('rotate-portrait', 'Hold the phone in portrait before starting the camera.'); return false; }
+      const token = ++startToken;
+      session = 'starting';
       setStatus('requesting', 'Waiting for device permissions…');
       // iOS: motion permission must be asked first, inside the tap.
       const ok = await tracker.start();
       if (token !== startToken) { tracker.stop(); return false; }
-      if (!ok) { setStatus(statusMsg.code, `${statusMsg.message} Showing the static compass.`); return false; }
+      if (!ok) {
+        const why = statusMsg.code === 'unsupported' ? 'This device has no compass or tilt sensor.' : 'Motion access was not allowed.';
+        session = 'idle'; tracker.stop(); setStatus(statusMsg.code === 'unsupported' ? 'unsupported' : 'denied', `${why} Showing the static compass.`);
+        return false;
+      }
+      let cam;
       try {
-        const cam = await openRearCamera(video);
-        if (token !== startToken) { cam.stop(); return false; }
-        camera = cam;
-        cam.track.addEventListener('ended', () => { if (camera === cam) { endCamera(); setStatus('ended', 'Camera disconnected. Showing the static compass.'); } });
+        cam = await openRearCamera(video);
       } catch (e) {
-        tracker.stop();
+        if (token !== startToken) return false;
+        session = 'idle'; tracker.stop();
         setStatus(e.code || 'denied', `${e.message} Showing the static compass.`);
         return false;
       }
-      if (statusMsg.code === 'requesting') setStatus('waiting', 'Waiting for compass and tilt. On iPhone, start with the screen flat and facing up.');
-      schedule();
+      if (token !== startToken) { cam.stop(); return false; }
+      camera = cam;
+      session = 'aiming';
+      cam.track.addEventListener('ended', () => { if (camera === cam) halt('ended', 'Camera disconnected. Showing the static compass.'); });
+      if (!usable(pose)) armWatchdog();
+      clearInterval(staleTimer);
+      staleTimer = setInterval(() => {
+        if (session === 'live' && Date.now() - lastPoseAt > opts.staleMs) { updateSession(); armWatchdog(); }
+        schedule();
+      }, 1000);
+      updateSession(); schedule();
       return true;
     },
-    /** Stop the camera and sensors; falls back to the static compass. */
-    stop() {
-      startToken++;
-      if (!camera && !tracker.running) return;
-      endCamera(); setStatus('stopped', 'Camera stopped. Showing the static compass.');
-    },
+    /** Stop the camera and sensors (also cancels a start in progress); falls back to the static compass. */
+    stop() { halt('stopped', 'Camera stopped. Showing the static compass.'); },
     /** Update any option (lat, lon, latGap, direction, declination, stars, fov…). */
-    set(next) { opts = { ...opts, ...next }; schedule(); },
+    set(next) { opts = { ...opts, ...next }; updateSession(); schedule(); },
     /** Drive the overlay without sensors: { heading (true), pitch, roll?, time? }. Pass null to end. */
-    simulate(p) { sim = p ? { heading: wrap(p.heading), pitch: p.pitch, roll: p.roll || 0, time: p.time } : null; schedule(); },
+    simulate(p) { sim = p ? { heading: p.heading == null ? null : wrap(p.heading), pitch: p.pitch, roll: p.roll || 0, time: p.time } : null; schedule(); },
     /** Forget the iPhone compass anchor (hold flat again to re-set). */
-    recalibrate() { tracker.recalibrate(); pose = null; schedule(); },
+    recalibrate() { tracker.recalibrate(); pose = null; updateSession(); schedule(); },
     on(type, fn) { if (!listeners.has(type)) listeners.set(type, []); listeners.get(type).push(fn); return () => lens.off(type, fn); },
     off(type, fn) { const a = listeners.get(type); if (a) listeners.set(type, a.filter((f) => f !== fn)); },
-    /** Stop everything and remove the elements. */
+    /** Stop everything and remove the elements and listeners. */
     destroy() {
-      lens.stop(); ro?.disconnect(); win.removeEventListener('pagehide', onHide);
-      if (frame) win.cancelAnimationFrame(frame); root.remove(); listeners.clear();
+      halt('stopped', 'Camera stopped.');
+      ro?.disconnect(); win.removeEventListener('pagehide', onHide); mql?.removeEventListener?.('change', onRotate);
+      if (frame) win.cancelAnimationFrame(frame); frame = 0; root.remove(); listeners.clear();
     },
-    elements: { root, video, canvas, cue },
+    elements: { root, video, canvas, cue, speech },
   };
 
   const onHide = () => lens.stop();
+  const onRotate = () => { updateSession(); schedule(); };
   win.addEventListener('pagehide', onHide);
   const ro = win.ResizeObserver ? new win.ResizeObserver(schedule) : null;
   ro?.observe(root);
-  win.matchMedia?.('(orientation: portrait)').addEventListener?.('change', schedule);
+  const mql = win.matchMedia ? win.matchMedia('(orientation: portrait)') : null;
+  mql?.addEventListener?.('change', onRotate);
   schedule();
   return lens;
 }

@@ -66,3 +66,18 @@ test('guidance', () => {
   assert.equal(guidance(t, { heading: 300, pitch: 16 }).text, 'Turn right → 35°');
   assert.equal(guidance(t, { heading: 10, pitch: 40 }).text, '← Turn left 35° · ↓ Tilt down 24°');
 });
+
+test('unknown heading never guesses north', () => {
+  const g = guidance({ bearing: 335, elevation: 16 }, { heading: null, pitch: 10 });
+  assert.equal(g.onTarget, false);
+  assert.equal(g.turn, null);
+  assert.match(g.text, /^Lift the phone/);
+  assert.equal(projectToScreen(335, 16, { heading: null, pitch: 10, roll: 0 }, 400, 300), null);
+  // Overhead needs no heading: tilt guidance still works.
+  assert.equal(guidance({ bearing: null, elevation: 90 }, { heading: null, pitch: 60 }).text, '↑ Tilt up 30°');
+});
+
+test('spoken cue has words, not arrows', () => {
+  const g = guidance({ bearing: 335, elevation: 16 }, { heading: 10, pitch: 40 });
+  assert.equal(g.speech, 'Turn left 35 degrees, tilt down 24 degrees.');
+});

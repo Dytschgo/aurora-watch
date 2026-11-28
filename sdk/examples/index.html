@@ -86,11 +86,11 @@
     sl.textContent = s.visibleStars == null
       ? (s.mode === 'static' ? 'Start the camera to see star patterns.' : 'Add your magnetic declination (?dec=) to line up stars.')
       : s.visibleStars.length ? `In view · ${s.visibleStars.join(' · ')}` : 'No tracked pattern in frame. Turn to find the Big Dipper, Cassiopeia’s W or Orion’s Belt.';
-    $('toggle').textContent = s.mode === 'live' || ['requesting', 'waiting', 'calibrate-flat'].includes(s.status.code) ? 'Stop camera' : 'Start camera';
+    $('toggle').textContent = s.active ? 'Stop camera' : 'Start camera';
   });
 
   $('toggle').addEventListener('click', () => {
-    if ($('toggle').textContent === 'Stop camera') lens.stop(); else lens.start();
+    if (lens.state && lens.state.active) lens.stop(); else lens.start();
   });
   $('stars').addEventListener('change', (e) => lens.set({ stars: e.target.checked }));
 </script>

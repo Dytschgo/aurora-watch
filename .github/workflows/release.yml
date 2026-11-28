@@ -21,6 +21,9 @@ jobs:
         with:
           node-version: 22
       - run: npm test
+      - run: npm run test:browser
+        env:
+          CHROME: /usr/bin/google-chrome
       - run: npm run build
       - name: Package
         run: |

@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aurora Lens browser harness</title>
+<div id="lens" style="height:600px"></div>
+<script type="module">
+  import * as AL from '../../src/aurora-lens.js';
+  // Fake rear camera: a canvas stream, delivered after `delay` ms.
+  let delay = 0, streams = [];
+  navigator.mediaDevices.getUserMedia = () => new Promise((resolve) => setTimeout(() => {
+    const c = document.createElement('canvas'); c.width = 64; c.height = 64; c.getContext('2d').fillRect(0, 0, 64, 64);
+    const s = c.captureStream(5); const t = s.getVideoTracks()[0];
+    t.getSettings = () => ({ facingMode: 'environment' });
+    streams.push(s); resolve(s);
+  }, delay));
+  const orient = (alpha, beta, gamma) => window.dispatchEvent(Object.assign(new Event('deviceorientationabsolute'), { alpha, beta, gamma, absolute: true }));
+  window.T = {
+    AL, orient, setDelay: (d) => { delay = d; },
+    tracksLive: () => streams.flatMap((s) => s.getTracks()).filter((t) => t.readyState === 'live').length,
+    make: (o) => { window.L?.destroy(); window.L = AL.createAuroraLens(document.getElementById('lens'), { lat: 69.65, lon: 18.96, latGap: 3, ...o }); return true; },
+    sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+  };
+  window.ready = true;
+</script>
