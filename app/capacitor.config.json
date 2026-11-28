@@ -1,0 +1,9 @@
+{
+  "appId": "io.github.dytschgo.aurorawatch",
+  "appName": "Aurora Watch",
+  "webDir": "www",
+  "backgroundColor": "#050b16",
+  "android": {
+    "adjustMarginsForEdgeToEdge": "force"
+  }
+}

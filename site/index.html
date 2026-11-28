@@ -405,6 +405,21 @@ body.night .wx-day .d-pop, body.night .wx-tl .h-pop { color: var(--muted); }
 .look-block { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--line); padding-top: 12px; }
 .look-title { margin: 0; font-size: 1rem; }
 .look-block[hidden] { display: none; }
+.cam-btn { display: inline-flex; align-items: center; gap: 8px; align-self: flex-start; min-height: 44px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--accent); background: transparent; color: var(--accent); font: 600 .95rem var(--font-body); cursor: pointer; }
+.cam-btn:hover { background: var(--surface-2); }
+.cam-btn svg { width: 20px; height: 20px; flex: none; }
+.cam-btn[hidden] { display: none; }
+.cam-dlg { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: #03070e; color: var(--fg); font-family: var(--font-body); }
+.cam-dlg[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
+.cam-dlg::backdrop { background: #03070e; }
+.cam-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: max(12px, env(safe-area-inset-top, 0px)) 16px 8px; }
+.cam-top h2 { margin: 0; font: 700 1.15rem var(--font-display); }
+.cam-top .icon-btn { width: 44px; justify-content: center; }
+.cam-view { min-height: 0; }
+.cam-foot { display: flex; flex-direction: column; gap: 8px; padding: 12px 16px max(16px, env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--line); }
+.cam-target { margin: 0; font-weight: 700; font-size: 1.05rem; }
+.cam-status, .cam-note { margin: 0; color: var(--muted); font-size: .9rem; }
+.cam-note { color: var(--faint); font-size: .82rem; }
 .look-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .look-head h2 { margin: 0; }
 .look-when { font-size: .85rem; font-weight: 600; color: var(--muted); }
@@ -497,6 +512,7 @@ body.night .nearby { background: var(--surface); }
           <svg class="compass" id="compass" viewBox="0 0 120 120" aria-hidden="true"></svg>
           <div class="look-text"><p class="look-main" id="look-main"></p><p class="look-sub" id="look-sub"></p></div>
         </div>
+        <button type="button" class="cam-btn" id="cam-btn" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>Point my camera</button>
       </div>
     </section>
     <p class="nearby" id="s-near" hidden></p>
@@ -614,7 +630,10 @@ body.night .nearby { background: var(--surface); }
 
 /* ---------- Config and test hooks (query params only work in local testing) ---------- */
 const Q = (() => { try { return new URLSearchParams(location.search); } catch { return new URLSearchParams(); } })();
-const DATA_BASE = (Q.get('data') || 'data').replace(/[^\w\-\/]/g, '');
+const NATIVE = !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform());
+const REMOTE_DATA = 'https://dytschgo.github.io/aurora-watch/data';
+// The phone app reads the snapshot GitHub refreshes on a schedule; the copy bundled in the app is the offline fallback.
+let DATA_BASE = NATIVE ? REMOTE_DATA : (Q.get('data') || 'data').replace(/[^\w\-\/]/g, '');
 const NOW_OFFSET = (() => { const n = Q.get('now'); if (!n) return 0; const t = Date.parse(n); return Number.isFinite(t) ? t - Date.now() : 0; })();
 const now = () => Date.now() + NOW_OFFSET;
 const LIVE_TIMEOUT = 8000;
@@ -889,6 +908,7 @@ async function loadSnapshot() {
   const [c, s, w] = await Promise.allSettled([
     getJSON(`${DATA_BASE}/cities.json`, 15000), getJSON(`${DATA_BASE}/space.json`, 15000), getJSON(`${DATA_BASE}/weather.json`, 15000)
   ]);
+  if (DATA_BASE === REMOTE_DATA && [c, s, w].every(r => r.status === 'rejected')) { DATA_BASE = 'data'; return loadSnapshot(); }
   fcFiles.clear();
   if (state.cloudmap) loadMapData(true);
   const errs = [];
@@ -1877,15 +1897,14 @@ function lookGuide(h, loc) {
   const dir = h && h.aur ? lookDir(h.aur, loc.lat) : null;
   const towardNorth = dir === 'south' ? false : dir === 'north' ? true : loc.lat >= 0;
   const bearing = towardNorth ? bearingTo(loc.lat, loc.lon, 80.8, -72.7) : bearingTo(loc.lat, loc.lon, -80.8, 107.3);
-  let elev = null;
+  let elev = null, km = null;
   if (dir && dir !== 'overhead') {
-    let km;
     if (h.aur.near) km = h.aur.near.dl * 111;
     else { const kp = h.aur.row ? h.aur.row.kp : 3; const mAbs = Math.abs(isNum(loc.mlat) ? loc.mlat : magLat(loc.lat, loc.lon)); km = Math.max(1, (66.5 - 2 * kp) - mAbs + 1.5) * 111; }
     elev = Math.max(2, deg(Math.atan2(105 - km * km / (2 * 6371), km)));
   }
   const idx = Math.round(bearing / 22.5) % 16;
-  return { dir, bearing, elev, word: POINTS[idx], short: POINTS_SHORT[idx] };
+  return { dir, bearing, elev, gap: elev == null ? null : km / 111, word: POINTS[idx], short: POINTS_SHORT[idx] };
 }
 function windowDoubts(win, hours, short) {
   const q = [];
@@ -1977,6 +1996,9 @@ function renderSimple(loc, hours, h0) {
   if (!active) main = 'No viewing hours in the forecast';
   else { drawCompass(g, true); if (g.dir === 'overhead') { main = 'Look straight up'; sub = strengthText(focus.aur); } else { main = `Face ${g.word}`; sub = `${heightWords(g.elev)} ${strengthText(focus.aur)}`; } }
   $('look-main').textContent = main; $('look-sub').textContent = sub; $('look-sub').hidden = !sub;
+  camGuide = active ? { lat: loc.lat, lon: loc.lon, dir: g.dir || (loc.lat >= 0 ? 'north' : 'south'), gap: g.gap, label: loc.label.split(',')[0], when: focus === h0 ? 'now' : when(focus.t, tz) } : null;
+  $('cam-btn').hidden = !(CAM_OK && active);
+  if (CAM_OK && active) loadLens().catch(() => { $('cam-btn').hidden = true; });
 
   // Hour ribbon (keeps keyboard focus across refreshes)
   const wEnd = win ? hours.findIndex(x => x.t >= win.end) : -1;
@@ -2614,6 +2636,51 @@ async function refresh(manual) {
   }
 }
 
+/* ---------- Camera guide (Aurora Lens SDK) ---------- */
+// Only on a top-level secure page (the hosted site or the phone app). Sandboxed iframes block the camera.
+const CAM_OK = window.top === window && window.isSecureContext && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+let lensMod = null, lensLoading = null, camLens = null, camGuide = null;
+function loadLens() {
+  return lensLoading || (lensLoading = import('./sdk/dist/aurora-lens.mjs').then(m => (lensMod = m)).catch(e => { lensLoading = null; throw e; }));
+}
+function camDialog() {
+  let d = $('cam-dlg'); if (d) return d;
+  d = document.createElement('dialog'); d.id = 'cam-dlg'; d.className = 'cam-dlg'; d.setAttribute('aria-labelledby', 'cam-h');
+  d.innerHTML = `<div class="cam-top"><h2 id="cam-h">Point your camera</h2><button type="button" class="icon-btn" id="cam-close" aria-label="Close camera"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <div class="cam-view" id="cam-view"></div>
+    <div class="cam-foot"><p class="cam-target" id="cam-target"></p><p class="cam-status" id="cam-status" role="status"></p>
+      <button type="button" class="cam-btn" id="cam-toggle">Start camera</button>
+      <p class="cam-note">A rough guide: phone compasses can be 10° or more off near metal or a magnetic case. On iPhone, hold the phone flat for a moment first.</p></div>`;
+  document.body.append(d);
+  $('cam-close').addEventListener('click', () => d.close());
+  d.addEventListener('close', () => { if (camLens) camLens.destroy(); camLens = null; const b = $('cam-btn'); if (b && !b.hidden) b.focus(); });
+  $('cam-toggle').addEventListener('click', () => {
+    if (!camLens) return;
+    const st = camLens.state, busy = st && (st.mode === 'live' || ['requesting', 'waiting', 'calibrate-flat'].includes(st.status.code));
+    if (busy) camLens.stop(); else camLens.start();
+  });
+  return d;
+}
+function openCamera(autostart) {
+  if (!lensMod || !camGuide) return;
+  const g = camGuide, d = camDialog();
+  if (camLens) camLens.destroy();
+  camLens = lensMod.createAuroraLens($('cam-view'), { lat: g.lat, lon: g.lon, direction: g.dir, latGap: g.gap });
+  camLens.on('change', st => {
+    // Without local declination the live arrow follows the phone's magnetic compass. The oval follows the
+    // magnetic field too, so magnetic north/south is the honest cue; say so instead of a true-north word.
+    let t = st.target.text;
+    if (st.mode === 'live' && st.target.magneticEstimate && st.target.direction !== 'overhead') t = t.replace(/^Face \w+/, `Face magnetic ${st.target.direction}`);
+    $('cam-target').textContent = `${g.label}, ${g.when}: ${t}`;
+    $('cam-status').textContent = st.status.message;
+    const busy = st.mode === 'live' || ['requesting', 'waiting', 'calibrate-flat'].includes(st.status.code);
+    $('cam-toggle').textContent = busy ? 'Stop camera' : 'Start camera';
+  });
+  if (!d.open) d.showModal();
+  // Called straight from the tap so iPhone's motion permission prompt is allowed.
+  if (autostart) camLens.start();
+}
+
 /* ---------- Boot ---------- */
 async function boot() {
   // Night mode
@@ -2627,6 +2694,7 @@ async function boot() {
     if (!on) render();
   });
   $('refresh-btn').addEventListener('click', () => refresh(true));
+  $('cam-btn').addEventListener('click', () => { if (lensMod) openCamera(true); else loadLens().then(() => openCamera(false)).catch(() => {}); });
   $('unit-btn').addEventListener('click', () => { units = units === 'imperial' ? 'metric' : 'imperial'; store.set('aw.units', units); render(); });
   $('wx-days').addEventListener('click', e => {
     const b = e.target.closest('button[data-day]'); if (!b || !state.loc) return;
@@ -2737,7 +2805,7 @@ async function boot() {
   setInterval(() => autoRefresh(10 * 60e3 - 5e3), 60e3);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { render(); autoRefresh(5 * 60e3); } });
 }
-window.__AW = { Sky, showHour, setCity, lookGuide, route, state, buildHours, sunMoon, magLat, kpReach, ovationReach, parseAlerts, kpStr, norm, utc, decide, solarWind, render };
+window.__AW = { camOpen: g => { camGuide = g; return loadLens().then(() => { openCamera(false); return camLens; }); }, Sky, showHour, setCity, lookGuide, route, state, buildHours, sunMoon, magLat, kpReach, ovationReach, parseAlerts, kpStr, norm, utc, decide, solarWind, render };
 boot();
 })();
 </script>

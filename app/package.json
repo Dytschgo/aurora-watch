@@ -1,0 +1,19 @@
+{
+  "name": "aurora-watch-app",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Aurora Watch as an installable Android app (Capacitor shell around site/ + the Aurora Lens SDK).",
+  "type": "module",
+  "scripts": {
+    "assemble": "node scripts/assemble.mjs",
+    "android:add": "cap add android && node scripts/patch-android.mjs",
+    "sync": "node scripts/assemble.mjs && cap sync android"
+  },
+  "dependencies": {
+    "@capacitor/android": "^8.6.3",
+    "@capacitor/core": "^8.6.3"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^8.6.3"
+  }
+}
