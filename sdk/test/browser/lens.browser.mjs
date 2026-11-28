@@ -81,15 +81,18 @@ test('lens session in a real browser', { skip: !chromePath && 'Chrome not found 
     assert.equal(s.s, 'live'); assert.equal(s.m, 'live'); assert.match(s.g, /Turn|Tilt|Aim/);
   });
 
-  await t.test('stale readings drop the pose and stop guidance', async () => {
+  await t.test('a still phone keeps its pose but is flagged stale, then recovers', async () => {
     await ev('T.make({ timeoutMs: 0, staleMs: 300 }); true');
     await ev('L.start()');
     await ev('T.orient(0, 100, 0); T.sleep(80)');
     assert.equal((await st()).s, 'live');
     await sleep(1400);
-    const s = await st();
-    assert.equal(s.s, 'aiming'); assert.equal(s.c, 'waiting'); assert.equal(s.m, 'static');
-    assert.equal(await ev('L.state.active'), true, 'camera session is still owned, so the stop control stays');
+    let s = await st();
+    assert.equal(s.s, 'live'); assert.equal(s.c, 'stale'); assert.equal(s.m, 'live'); assert.ok(s.g, 'guidance kept');
+    assert.equal(await ev('L.state.active'), true);
+    await ev('T.orient(1, 100, 0); T.sleep(80)');
+    s = await st();
+    assert.equal(s.c, 'live');
   });
 
   await t.test('screen readers get the cue as words', async () => {

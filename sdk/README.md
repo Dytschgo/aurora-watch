@@ -80,7 +80,7 @@ The bearing points toward the geomagnetic pole (80.8° N, 72.7° W), or away fro
 | `showCue` | `true` | Show the turn/tilt pill on the video. |
 | `theme` | `DEFAULT_THEME` | `{ ink, muted, accent, star, shadow, font }`. |
 | `timeoutMs` | `15000` | After the camera opens, give up and release it if no usable compass reading arrives in this time. |
-| `staleMs` | `3000` | Drop the pose and pause guidance when sensor readings stop for this long. |
+| `staleMs` | `10000` | Set status `stale` when no reading has arrived for this long. The last pose is kept, because browsers send nothing while a phone rests perfectly still. |
 | `announce` | `true` | Read cue changes to screen readers through a polite live region, at most every 2.5 s. |
 
 | Lens method | |
@@ -108,7 +108,7 @@ The `change` state has these fields:
 }
 ```
 
-`status.code` is one of `static`, `requesting`, `calibrate-flat`, `lift`, `waiting`, `live`, `rotate-portrait`, `unsupported`, `insecure`, `denied`, `front-only`, `timeout`, `stopped` or `ended`.
+`status.code` is one of `static`, `requesting`, `calibrate-flat`, `lift`, `waiting`, `live`, `stale`, `rotate-portrait`, `unsupported`, `insecure`, `denied`, `front-only`, `timeout`, `stopped` or `ended`.
 
 When the phone has no compass heading (lying flat, or pointing straight up or down), the cue asks the user to lift the phone, and bearing-dependent marks are hidden rather than drawn against a guessed north.
 

@@ -33,7 +33,7 @@ export interface Theme {
 
 export interface StatusMessage {
   code:
-    | 'static' | 'requesting' | 'calibrate-flat' | 'lift' | 'waiting' | 'live' | 'rotate-portrait'
+    | 'static' | 'requesting' | 'calibrate-flat' | 'lift' | 'waiting' | 'live' | 'stale' | 'rotate-portrait'
     | 'unsupported' | 'insecure' | 'denied' | 'front-only' | 'timeout' | 'stopped' | 'ended';
   message: string;
 }
@@ -90,7 +90,7 @@ export interface LensOptions {
   announce?: boolean;
   /** After the camera opens, release it if no usable compass reading arrives in this time. */
   timeoutMs?: number;
-  /** Drop the pose when sensor readings stop for this long. Default 3000. */
+  /** Flag the pose as possibly out of date (status 'stale') after this long without a reading. Default 10000. */
   staleMs?: number;
 }
 

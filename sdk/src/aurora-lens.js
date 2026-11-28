@@ -402,7 +402,7 @@ export function createAuroraLens(container, options = {}) {
   const doc = container.ownerDocument;
   const win = doc.defaultView;
   let opts = { direction: 'north', latGap: null, declination: null, stars: false, fov: 60, altitudeKm: 105,
-    theme: DEFAULT_THEME, showCue: true, announce: true, timeoutMs: 15000, staleMs: 3000, ...options };
+    theme: DEFAULT_THEME, showCue: true, announce: true, timeoutMs: 15000, staleMs: 10000, ...options };
 
   const root = doc.createElement('div');
   root.className = 'aurora-lens';
@@ -465,11 +465,17 @@ export function createAuroraLens(container, options = {}) {
   function updateSession() {
     if (session === 'idle' || session === 'starting' || !camera) return;
     if (!portrait(win)) { setStatus('rotate-portrait', 'Turn the phone upright (portrait) to aim.'); return; }
-    const fresh = pose && Date.now() - lastPoseAt <= opts.staleMs;
-    if (fresh && usable(pose)) { session = 'live'; setStatus('live', 'Live camera · Approximate guide'); return; }
+    // Browsers skip unchanged readings, so a phone resting still sends nothing: keep the last pose,
+    // but say it may be out of date once no reading has arrived for staleMs.
+    const quiet = pose && Date.now() - lastPoseAt > opts.staleMs;
+    if (usable(pose)) {
+      session = 'live';
+      if (quiet) setStatus('stale', 'No new compass readings. If the phone moved, move it a little to refresh.');
+      else setStatus('live', 'Live camera · Approximate guide');
+      return;
+    }
     session = 'aiming';
-    if (fresh && pose.heading === null) setStatus('lift', 'Compass set. Lift the phone upright to aim.');
-    else if (pose && !fresh) setStatus('waiting', 'Compass readings paused. Hold the phone steady for a moment.');
+    if (pose && pose.heading === null) setStatus('lift', 'Compass set. Lift the phone upright to aim.');
     else if (statusMsg.code !== 'calibrate-flat') setStatus('waiting', 'Waiting for compass and tilt…');
   }
 
@@ -496,8 +502,7 @@ export function createAuroraLens(container, options = {}) {
     ctx.clearRect(0, 0, w, h);
 
     const target = auroraTarget(opts);
-    const fresh = pose && Date.now() - lastPoseAt <= opts.staleMs;
-    const activePose = sim || (camera && fresh && portrait(win) ? pose : null);
+    const activePose = sim || (camera && pose && portrait(win) ? pose : null);
     const mode = sim ? 'simulated' : activePose ? 'live' : 'static';
     const magnetic = mode === 'live';
     // In live mode the device reports MAGNETIC heading. Convert the target to
@@ -587,8 +592,7 @@ export function createAuroraLens(container, options = {}) {
       if (!usable(pose)) armWatchdog();
       clearInterval(staleTimer);
       staleTimer = setInterval(() => {
-        if (session === 'live' && Date.now() - lastPoseAt > opts.staleMs) { updateSession(); armWatchdog(); }
-        schedule();
+        if (session === 'live') updateSession();
       }, 1000);
       updateSession(); schedule();
       return true;
