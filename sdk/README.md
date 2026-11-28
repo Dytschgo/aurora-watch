@@ -8,6 +8,8 @@ Point a phone camera at where the aurora should be. Aurora Lens opens the rear c
 
 It needs a **secure, top-level page**: HTTPS, or `localhost` while developing. It can also run inside a native app's WebView that allows camera and motion access (see [Native apps](#native-apps)). It does **not** work inside sandboxed iframes such as the claude.ai artifact viewer.
 
+**Try it on your phone:** https://dytschgo.github.io/aurora-watch/sdk/examples/ ([simulated view](https://dytschgo.github.io/aurora-watch/sdk/examples/?lat=69.65&lon=18.96&dl=3&heading=330&pitch=41&stars=1&time=2026-11-27T15:00:00Z) for desktop).
+
 ## Install
 
 **Download.** Get `aurora-lens-<version>.zip` from the repo's [Releases](../../releases). Copy `aurora-lens.mjs` (ES module) or `aurora-lens.iife.js` (classic script) into your project.

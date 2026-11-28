@@ -2,6 +2,10 @@
 
 A mobile-first aurora forecast with a camera "where to look" guide.
 
+- **Web app:** https://dytschgo.github.io/aurora-watch/
+- **Camera demo (open on your phone):** https://dytschgo.github.io/aurora-watch/sdk/examples/
+- **SDK download:** [Releases](https://github.com/Dytschgo/aurora-watch/releases)
+
 | Folder | What it is |
 |---|---|
 | [`sdk/`](sdk/) | **Aurora Lens SDK.** A zero-dependency JS library for the camera, compass and star overlay. Drop it into any HTTPS site, PWA or native WebView app. |
