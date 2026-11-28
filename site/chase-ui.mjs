@@ -33,7 +33,7 @@ function judgement(plan) {
   const lead = plan.recommendation;
   if (lead?.spot) {
     const { depart, arrival, leaveBy, end } = lead.window;
-    const close = leaveBy - plan.now < 10 * 60e3;
+    const close = leaveBy - plan.now < 10 * 60e3 && depart - plan.now < 5 * 60e3;
     const departure = depart - plan.now >= 5 * 60e3 ? `Leave around ${time(depart)}` : 'Leave now';
     return ['go', close ? `Leave now for ${name(lead)}` : `Clearer skies at ${name(lead)}`,
       `${departure} to be ready to look around ${time(arrival)}. Last useful departure ${time(leaveBy)}. Forecast clear until ${time(end)}.`];
@@ -67,11 +67,15 @@ function timing(row, plan) {
   return `${departure} to be ready to look around ${time(w.arrival)}. <strong>Leave by ${time(w.leaveBy)} at the latest.</strong> Forecast clear until ${time(w.end)}.`;
 }
 
-function freshness(row) {
+function freshness(row, now) {
+  const age = stamp => {
+    const minutes = Math.max(0, Math.floor((now - stamp) / 60e3));
+    return minutes < 60 ? `${minutes} min ago` : `${Math.floor(minutes / 60)} h ago`;
+  };
   const stamps = [
-    row.cloudIssued && `MET Nordic run ${time(row.cloudIssued)}`,
-    row.layersIssued && `MEPS run ${time(row.layersIssued)}`,
-    row.road?.checked && `road checked ${time(row.road.checked)}`,
+    row.cloudIssued && `MET Nordic run ${time(row.cloudIssued)} (${age(row.cloudIssued)})`,
+    row.layersIssued && `MEPS run ${time(row.layersIssued)} (${age(row.layersIssued)})`,
+    row.road?.checked && `road checked ${age(row.road.checked)}`,
     (row.forecastFallback || row.road?.fallback) && 'Saved check'
   ].filter(Boolean);
   return stamps.length ? stamps.join(' · ') : 'Source times unavailable';
@@ -89,7 +93,7 @@ function spotCard(row, plan) {
     ${track(row, plan.now)}
     ${w ? `<p class="note">At ${time(w.arrival)} · ${esc(readings)}</p>` : ''}
     ${s ? `<div class="cs-acts">${external('Directions', directionsUrl(s, plan.home.point), 'cs-directions')} ${external('Road status', ROAD_STATUS)} ${s.camera ? external(s.camera.label, s.camera.url) : ''}</div>` : ''}
-    <p class="note">${esc(freshness(row))}</p>
+    <p class="note">${esc(freshness(row, plan.now))}</p>
     <details data-spot-detail="${row.id}"><summary>${s ? 'Spot details' : 'Forecast details'}</summary>
       ${s ? `<p>${esc(s.access)} Allow ${s.walkMinutes} min to park and walk. ${external('Access guide', s.source)}</p><p class="note num">${s.lat.toFixed(4)}, ${s.lon.toFixed(4)}</p>` : ''}
       <p class="note">Cloud and fog are forecast from hourly samples. Small gaps can move between updates.</p>
@@ -97,8 +101,8 @@ function spotCard(row, plan) {
   </li>`;
 }
 
-function ruledOut(row, budget) {
-  return `<li><strong>${esc(name(row))}</strong><p>${esc(ruleOut(row, budget))}</p><p class="note">${esc(freshness(row))}</p>
+function ruledOut(row, plan) {
+  return `<li><strong>${esc(name(row))}</strong><p>${esc(ruleOut(row, plan.budget))}</p><p class="note">${esc(freshness(row, plan.now))}</p>
     <p class="note">${external('Access guide', row.spot.source)} · ${external('Road status', ROAD_STATUS)}</p></li>`;
 }
 
@@ -117,7 +121,7 @@ export function initChase({ clockNow, sunAltitude, aurora, readBudget, saveBudge
   const compare = $('cs-compare');
   let budget = [30, 60, 90].includes(readBudget()) ? readBudget() : 60;
   let loc, data, pending = false, started = false, revision = 0, lastKey = '';
-  let checkedMinute = null, lastDecision = null, rendered = '';
+  let checkedMinute = null, lastDecision = null, rendered = '', renderedOut = '';
   card.querySelector(`input[value="${budget}"]`).checked = true;
 
   function write(id, value) {
@@ -179,7 +183,13 @@ export function initChase({ clockNow, sunAltitude, aurora, readBudget, saveBudge
       if (focusIndex >= 0) (card.querySelector(`[data-spot="${focused.dataset.spot}"]`)?.querySelectorAll('a, summary')[focusIndex]
         || compare.querySelector('summary')).focus({ preventScroll: true });
     }
-    $('cs-out-list').innerHTML = plan.ruledOut.map(row => ruledOut(row, plan.budget)).join('');
+    const out = plan.ruledOut.map(row => ruledOut(row, plan)).join('');
+    if (out !== renderedOut) {
+      const focused = $('cs-out-list').contains(document.activeElement);
+      $('cs-out-list').innerHTML = out;
+      renderedOut = out;
+      if (focused) $('cs-out-label').focus({ preventScroll: true });
+    }
     write('cs-axis-end', time(now + CHASE_HOURS * H));
     $('cs-pro-data').innerHTML = proTable(plan);
   }
