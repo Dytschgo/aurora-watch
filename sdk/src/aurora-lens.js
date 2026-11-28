@@ -289,7 +289,7 @@ export async function openRearCamera(video) {
     video.srcObject = stream;
     try { await video.play(); } catch (e) { stopAll(); video.srcObject = null; throw fail('denied', e?.message || 'Camera playback blocked.'); }
   }
-  return { stream, track, stop() { stopAll(); if (video) video.srcObject = null; } };
+  return { stream, track, stop() { stopAll(); if (video && video.srcObject === stream) video.srcObject = null; } };
 }
 
 // ---------------------------------------------------------------------------
@@ -395,7 +395,7 @@ export function drawOverlay(ctx, width, height, { pose, target, stars = null, fo
  * declination (degrees, east positive; needed for true-north stars and an
  * exact bearing in live mode), stars (bool), fov (60), altitudeKm (105),
  * theme, showCue (true), announce (true: screen-reader cue), timeoutMs (15000),
- * staleMs (3000: drop the pose when readings stop).
+ * staleMs (10000: after this long without a reading, status 'stale'; the last pose is kept).
  */
 export function createAuroraLens(container, options = {}) {
   if (!container) throw new Error('createAuroraLens: container element is required');
@@ -484,9 +484,10 @@ export function createAuroraLens(container, options = {}) {
   function speak(guide, mode) {
     if (!opts.announce) return;
     const text = mode === 'static' || !guide ? '' : guide.speech;
-    if (!text || text === spokenText) return;
+    clearTimeout(speakTimer); speakTimer = 0; // any queued cue is now out of date
+    if (!text) { if (spokenText) { spokenText = ''; speech.textContent = ''; } return; }
+    if (text === spokenText) return;
     const wait = 2500 - (Date.now() - spokenAt);
-    clearTimeout(speakTimer);
     const say = () => { spokenText = text; spokenAt = Date.now(); speech.textContent = text; };
     if (wait <= 0 || guide.onTarget) say(); else speakTimer = setTimeout(say, wait);
   }
@@ -577,15 +578,26 @@ export function createAuroraLens(container, options = {}) {
         return false;
       }
       let cam;
-      try {
-        cam = await openRearCamera(video);
-      } catch (e) {
-        if (token !== startToken) return false;
+      const fail = (e) => {
         session = 'idle'; tracker.stop();
         setStatus(e.code || 'denied', `${e.message} Showing the static compass.`);
         return false;
+      };
+      try {
+        cam = await openRearCamera(); // no element yet: a late grant from a cancelled attempt can't touch the video
+      } catch (e) {
+        return token === startToken ? fail(e) : false;
       }
       if (token !== startToken) { cam.stop(); return false; }
+      video.srcObject = cam.stream;
+      try { await video.play(); } catch (e) {
+        if (video.srcObject === cam.stream) video.srcObject = null;
+        cam.stop();
+        return token === startToken ? fail(Object.assign(new Error('Camera playback was blocked.'), { code: 'denied' })) : false;
+      }
+      if (token !== startToken) { if (video.srcObject === cam.stream) video.srcObject = null; cam.stop(); return false; }
+      const release = cam.stop;
+      cam.stop = () => { if (video.srcObject === cam.stream) video.srcObject = null; release(); };
       camera = cam;
       session = 'aiming';
       cam.track.addEventListener('ended', () => { if (camera === cam) halt('ended', 'Camera disconnected. Showing the static compass.'); });

@@ -105,6 +105,28 @@ test('lens session in a real browser', { skip: !chromePath && 'Chrome not found 
     assert.equal(await ev('L.elements.video.tabIndex'), -1, 'video is not a tab stop');
   });
 
+  await t.test('a queued spoken cue is dropped when guidance ends', async () => {
+    await ev('T.make({}); L.simulate({ heading: 330, pitch: 16 }); T.sleep(60)');
+    const first = (await st()).sp;
+    assert.match(first, /^Turn right 5 degrees/);
+    await ev('L.simulate({ heading: 290, pitch: 16 }); T.sleep(60)'); // queued behind the 2.5 s throttle
+    await ev('L.simulate(null); T.sleep(2800)');
+    assert.equal((await st()).sp, '', 'nothing announced after returning to the static compass');
+  });
+
+  await t.test('Stop then Start with out-of-order grants keeps the new feed', async () => {
+    await ev('T.make({ timeoutMs: 0 }); T.setDelay(600); window.p1 = L.start(); true');
+    await sleep(50);
+    await ev('L.stop(); T.setDelay(100); window.p2 = L.start(); true');
+    assert.equal(await ev('window.p2'), true);
+    await sleep(800); // the first, cancelled grant resolves now
+    assert.equal(await ev('window.p1'), false);
+    assert.equal(await ev('!!L.elements.video.srcObject && L.elements.video.srcObject.active'), true, 'new feed still attached');
+    assert.equal(await ev('T.tracksLive()'), 1, 'only the current stream is live');
+    await ev('L.stop(); true');
+    assert.equal(await ev('T.tracksLive()'), 0);
+  });
+
   await t.test('screen readers get the cue as words', async () => {
     await ev('T.make({ timeoutMs: 0 }); true');
     await ev('L.start()');

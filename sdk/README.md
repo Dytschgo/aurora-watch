@@ -2,8 +2,8 @@
 
 Point a phone camera toward where a forecast says the aurora's lower edge should appear. Aurora Lens opens the rear camera, reads the compass and tilt sensors, and draws a horizon line, a target dot and "Turn right → 12° · ↑ Tilt up 5°" cues on top of the video. The same cues are read out to screen readers in words. Without a camera or sensors it falls back to a static compass with an arrow.
 
-- Zero dependencies, about 27 KB unminified.
-- Built for iPhone Safari (13+) and Android Chrome. It needs `getUserMedia` with a rear camera, plus `DeviceOrientationEvent` with either `webkitCompassHeading` (iOS) or `deviceorientationabsolute` (Android). Automated tests use a fake camera and synthetic sensor events; it hasn't been verified across many physical phones yet.
+- Zero dependencies, about 32 KB unminified.
+- Built for iPhone Safari and Android Chrome. No minimum browser version is claimed yet. It needs `getUserMedia` with a rear camera, plus `DeviceOrientationEvent` with either `webkitCompassHeading` (iOS) or `deviceorientationabsolute` (Android). Automated tests use a fake camera and synthetic sensor events; it hasn't been verified across many physical phones yet.
 - Ships as an ES module, a classic `<script>` build and TypeScript types.
 
 It needs a **secure, top-level page**: HTTPS, or `localhost` while developing. It can also run inside a native app's WebView that allows camera and motion access (see [Native apps](#native-apps)). It does **not** work inside sandboxed iframes such as the claude.ai artifact viewer.
@@ -17,21 +17,21 @@ It needs a **secure, top-level page**: HTTPS, or `localhost` while developing. I
 **npm, from the release tarball.**
 
 ```sh
-gh release download sdk-v0.1.0 -R Dytschgo/aurora-watch -p "aurora-lens-*.tgz"
-npm install ./aurora-lens-0.1.0.tgz
+gh release download sdk-v0.2.0 -R Dytschgo/aurora-watch -p "aurora-lens-*.tgz"
+npm install ./aurora-lens-0.2.0.tgz
 ```
 
 **From source.**
 
 ```sh
-cd sdk && npm test && npm pack   # builds dist/ and aurora-lens-0.1.0.tgz
+cd sdk && npm test && npm pack   # builds dist/ and aurora-lens-0.2.0.tgz
 ```
 
 ## Quick start
 
 ```html
 <div id="lens" style="height:70svh"></div>
-<p id="hint" role="status"></p>
+<p id="hint"></p> <!-- visual only: the lens already announces cues to screen readers -->
 <button id="go">Start camera</button>
 
 <script type="module">
