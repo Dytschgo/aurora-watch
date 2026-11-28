@@ -74,6 +74,8 @@ test('weather loads independently and recovers from failed requests', async t =>
     waitUntil: 'domcontentloaded'
   });
   await page.locator('#wx-status').getByText('Getting your forecast').waitFor({ timeout: 2000 });
+  assert.equal(await page.locator('#simple-view').isHidden(), true);
+  assert.equal(await page.locator('#pro-view').isHidden(), true);
   releaseWeather();
   await page.locator('#wx-now .wx-temp').waitFor({ timeout: 2000 });
   await page.locator('#wx-status').getByText(/limiting requests/).waitFor();
