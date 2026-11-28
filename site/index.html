@@ -2749,7 +2749,7 @@ function geolocate() {
         : err && err.code === 3 ? 'Finding your location took too long. Search for your city instead.'
         : 'Your device couldn’t work out where you are. Search for your city instead.';
       done(msg);
-    }, { enableHighAccuracy: false, timeout: 8000, maximumAge: 10 * 60e3 });
+    }, { enableHighAccuracy: NATIVE, timeout: NATIVE ? 20_000 : 8000, maximumAge: 10 * 60e3 });
   } catch { done('Location isn’t available here. Search for your city instead.'); }
 }
 function mockGeo(m) {
