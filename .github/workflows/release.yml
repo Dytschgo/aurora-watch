@@ -21,6 +21,8 @@ jobs:
         with:
           node-version: 22
       - run: npm test
+      - name: App and SDK geometry agree
+        run: node ../tools/check-geometry.mjs
       - run: npm run test:browser
         env:
           CHROME: /usr/bin/google-chrome

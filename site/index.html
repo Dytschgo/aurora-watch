@@ -1923,11 +1923,15 @@ function strengthText(a) {
   if (a.lvl === 2) return 'Faint by eye; a phone camera shows it better.';
   return 'Very faint; a camera may pick it up.';
 }
+// Same degrees the camera guide shows, with a plain-words hint (90° is straight up).
 function heightWords(elev) {
-  if (elev != null && elev < 0) return 'The lower edge may sit just below your horizon, so look as low as you can and watch for a glow.';
-  if (elev == null || elev < 12) return 'Look low, just above the horizon.';
-  if (elev < 30) return 'Look about a third of the way up the sky.';
-  return 'Look high, more than halfway up.';
+  if (elev == null) return 'Look low, just above the horizon.';
+  if (elev < 0) return 'The lower edge may sit just below your horizon, so look as low as you can and watch for a glow.';
+  const d = Math.round(elev);
+  if (elev < 10) return `Look low, about ${d}° above the horizon.`;
+  if (elev < 25) return `Look about ${d}° up, roughly a quarter of the way up the sky.`;
+  if (elev < 45) return `Look about ${d}° up, between a quarter and halfway up the sky.`;
+  return `Look high, about ${d}° up.`;
 }
 function drawCompass(g, active) {
   const ticks = Array.from({ length: 16 }, (_, i) => { const a = rad(i * 22.5), r1 = i % 4 ? 49 : 45; return `<line x1="${60 + Math.sin(a) * r1}" y1="${60 - Math.cos(a) * r1}" x2="${60 + Math.sin(a) * 53}" y2="${60 - Math.cos(a) * 53}" stroke="var(--line)" stroke-width="${i % 4 ? 1.5 : 2.5}"/>`; }).join('');
@@ -2479,7 +2483,11 @@ void main() {
 })();
 
 /* ---------- Location handling ---------- */
-function cityLabel(c) { return c.cc === 'US' && c.admin ? `${c.name}, ${c.admin}` : `${c.name}, ${c.country}`; }
+const TERRITORY = { SJ: 'Svalbard', GL: 'Greenland', FO: 'Faroe Islands', FK: 'Falkland Islands', HK: 'Hong Kong', AX: 'Åland', IM: 'Isle of Man' };
+function cityLabel(c) {
+  const region = c.cc === 'US' && c.admin ? c.admin : c.country || TERRITORY[c.cc] || c.admin || '';
+  return region && region !== c.name ? `${c.name}, ${region}` : c.name;
+}
 function setCity(c, note) {
   state.loc = { kind: 'city', id: c.id, label: cityLabel(c), lat: c.lat, lon: c.lon, tz: c.tz || 'UTC', mlat: isNum(c.mlat) ? c.mlat : locMlat(c.lat, c.lon), wxCityId: state.wx && state.wx.cities[c.id] ? c.id : nearestWx(c.lat, c.lon)?.id ?? null, wxNote: null };
   if (state.loc.wxCityId !== c.id && state.loc.wxCityId != null) {
@@ -2583,7 +2591,7 @@ function searchLocal(q) {
 }
 function renderList(q, extraNote) {
   const ul = $('city-list');
-  const items = options.map((c, i) => `<li role="option" id="opt-${i}" data-i="${i}" aria-selected="${i === active}">${esc(c.name)}<small>${esc([c.admin, c.country].filter(Boolean).join(', '))}${c.live ? ' · live search' : ''}</small></li>`);
+  const items = options.map((c, i) => `<li role="option" id="opt-${i}" data-i="${i}" aria-selected="${i === active}">${esc(c.name)}<small>${esc([c.admin, c.country || TERRITORY[c.cc]].filter(Boolean).join(', '))}${c.live ? ' · live search' : ''}</small></li>`);
   if (!q && options.length) items.unshift(`<li class="note" role="presentation">Popular aurora spots</li>`);
   if (q && !options.length) items.push(`<li class="note" role="presentation">No match for “${esc(q)}”. Try a nearby larger city.</li>`);
   if (extraNote) items.push(`<li class="note" role="presentation">${esc(extraNote)}</li>`);

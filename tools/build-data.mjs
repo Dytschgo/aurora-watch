@@ -135,7 +135,7 @@ else {
       if (region) hits = hits.filter(h => (h.admin1 || '').includes(region)).concat(hits);
       const h = hits[0];
       if (!h) { console.error('no match', name, cc); continue; }
-      cities.push({ id: h.id, name: h.name, admin: h.admin1 || '', country: h.country, cc, lat: +h.latitude.toFixed(3), lon: +h.longitude.toFixed(3), tz: h.timezone, pop: h.population || 0 });
+      cities.push({ id: h.id, name: h.name, admin: h.admin1 || '', country: h.country || ({ SJ: 'Svalbard', GL: 'Greenland', FO: 'Faroe Islands', FK: 'Falkland Islands', HK: 'Hong Kong' })[cc] || '', cc, lat: +h.latitude.toFixed(3), lon: +h.longitude.toFixed(3), tz: h.timezone, pop: h.population || 0 });
     } catch (e) { console.error('geo', name, e.message); }
     await new Promise(r => setTimeout(r, 120));
   }
