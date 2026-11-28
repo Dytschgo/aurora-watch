@@ -1,5 +1,9 @@
 **Aurora Watch for Android** combines the aurora forecast and the camera "where to look" guide in one installable app.
 
+**New in 0.2.1**
+
+Hourly weather loads while NOAA readings and the cloud map are still fetching. The Weather tab labels saved forecasts, offers a retry when local weather is missing, and shows when the cloud map is unavailable.
+
 **Install on Android**
 1. On your phone, download `AuroraWatch-<version>.apk` below.
 2. Open it. If Android asks, allow "Install unknown apps" for your browser or Files app.
