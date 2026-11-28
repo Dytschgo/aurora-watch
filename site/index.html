@@ -1,0 +1,2730 @@
+<title>Aurora Watch</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Can I see the aurora from here, should I go outside now, and when is my next best chance?">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Mono:wght@400;600&family=Atkinson+Hyperlegible+Next:wght@400;600;700&family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&display=swap">
+<style>
+/* Layout: one calm column for a phone held outdoors at night. The answer comes first, then the hour-by-hour detail, then raw readings and sources. */
+:root {
+  --bg: #070d14; --surface: #0e1722; --surface-2: #15212f; --line: #2a3a4f;
+  --fg: #eef4f8; --muted: #b3c1cf; --faint: #8fa1b4;
+  --accent: #74e8bb; --accent-ink: #032419; --violet: #c7b8ff;
+  --go: #74e8bb; --look: #f3d27f; --wait: #a9b8c8; --warn: #f7b07f; --bad: #ff9b93;
+  --curtain-a: rgba(116, 232, 187, .16); --curtain-b: rgba(199, 184, 255, .10);
+  --font-display: "Bricolage Grotesque", "Avenir Next", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Atkinson Hyperlegible Next", "Atkinson Hyperlegible", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-data: "Atkinson Hyperlegible Mono", ui-monospace, "SFMono-Regular", Consolas, monospace;
+  --r: 14px;
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    --bg: #f2f6f8; --surface: #ffffff; --surface-2: #e8eff3; --line: #c9d6df;
+    --fg: #0a1520; --muted: #354657; --faint: #4f6173;
+    --accent: #0a7552; --accent-ink: #ffffff; --violet: #5a3fc0;
+    --go: #0a7552; --look: #845400; --wait: #475a6c; --warn: #a2470c; --bad: #b42318;
+    --curtain-a: rgba(10, 117, 82, .10); --curtain-b: rgba(90, 63, 192, .07);
+    color-scheme: light;
+  }
+}
+:root[data-theme="light"] {
+  --bg: #f2f6f8; --surface: #ffffff; --surface-2: #e8eff3; --line: #c9d6df;
+  --fg: #0a1520; --muted: #354657; --faint: #4f6173;
+  --accent: #0a7552; --accent-ink: #ffffff; --violet: #5a3fc0;
+  --go: #0a7552; --look: #845400; --wait: #475a6c; --warn: #a2470c; --bad: #b42318;
+  --curtain-a: rgba(10, 117, 82, .10); --curtain-b: rgba(90, 63, 192, .07);
+  color-scheme: light;
+}
+/* Night vision mode: red on black keeps dark adaptation. Every cue also has a shape or a word. */
+body.night {
+  --bg: #000000; --surface: #0c0101; --surface-2: #170303; --line: #3d0b0b;
+  --fg: #ff6a5c; --muted: #e2503f; --faint: #cc4637;
+  --accent: #ff6a5c; --accent-ink: #000000; --violet: #ff6a5c;
+  --go: #ff6a5c; --look: #e2503f; --wait: #b8402f; --warn: #ff6a5c; --bad: #ff6a5c;
+  --curtain-a: transparent; --curtain-b: transparent;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--fg);
+  font-family: var(--font-body); font-size: 16px; line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+.wrap {
+  max-width: 600px; margin: 0 auto;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 12px 40px;
+  display: flex; flex-direction: column; gap: 16px;
+}
+a { color: var(--accent); text-underline-offset: 2px; }
+button, input { font: inherit; color: inherit; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.num { font-family: var(--font-data); font-variant-numeric: tabular-nums; }
+h2 { font-family: var(--font-display); font-weight: 600; font-size: 1.15rem; margin: 0; letter-spacing: .005em; text-wrap: balance; }
+.eyebrow { font-size: .78rem; text-transform: uppercase; letter-spacing: .09em; color: var(--muted); font-weight: 600; }
+
+/* Top bar */
+.top { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; }
+.brand { display: flex; align-items: center; gap: 8px; font-family: var(--font-display); font-weight: 700; font-size: 1.05rem; letter-spacing: .01em; }
+.brand svg { width: 22px; height: 22px; }
+.tools { display: flex; gap: 6px; }
+.icon-btn {
+  min-width: 44px; min-height: 44px; padding: 0 12px; border-radius: 999px;
+  background: var(--surface); border: 1px solid var(--line);
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; cursor: pointer;
+  font-size: .9rem; font-weight: 600;
+}
+.icon-btn:hover { border-color: var(--muted); }
+.icon-btn[aria-pressed="true"] { background: var(--surface-2); border-color: var(--accent); }
+.icon-btn svg { width: 18px; height: 18px; flex: none; }
+.spin svg { animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* Location */
+.place { display: flex; flex-direction: column; gap: 10px; }
+.place-name { font-family: var(--font-display); font-weight: 700; font-size: 1.6rem; line-height: 1.15; margin: 0; text-wrap: balance; }
+.place-meta { color: var(--muted); font-size: .95rem; display: flex; flex-wrap: wrap; gap: 4px 10px; }
+.place-meta .clock { color: var(--fg); font-weight: 600; }
+.snap-tag { display: inline-flex; align-items: center; gap: 6px; font-size: .85rem; color: var(--warn); }
+.loc-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+#geo-btn[hidden] { display: none; }
+.btn {
+  min-height: 44px; padding: 0 16px; border-radius: 12px; cursor: pointer;
+  background: var(--surface); border: 1px solid var(--line); font-weight: 600;
+  display: inline-flex; align-items: center; gap: 8px;
+}
+.btn:hover { border-color: var(--muted); }
+.btn svg { width: 18px; height: 18px; }
+.search { position: relative; flex: 1 1 200px; min-width: 0; }
+.search input {
+  width: 100%; min-height: 44px; padding: 0 14px 0 40px; border-radius: 12px;
+  background: var(--surface); border: 1px solid var(--line); font-size: 1rem;
+}
+.search input::placeholder { color: var(--faint); }
+.search > svg { position: absolute; left: 13px; top: 13px; width: 18px; height: 18px; color: var(--muted); pointer-events: none; }
+.listbox {
+  position: absolute; z-index: 20; top: calc(100% + 6px); left: 0; right: 0;
+  margin: 0; padding: 6px; list-style: none; border-radius: 12px;
+  background: var(--surface); border: 1px solid var(--line); box-shadow: 0 12px 30px rgba(0,0,0,.35);
+  max-height: 320px; overflow-y: auto;
+}
+.listbox li { padding: 10px 12px; border-radius: 8px; cursor: pointer; display: flex; flex-direction: column; min-height: 44px; justify-content: center; }
+.listbox li small { color: var(--muted); font-size: .85rem; }
+.listbox li[aria-selected="true"], .listbox li:hover { background: var(--surface-2); }
+.listbox li.note { cursor: default; color: var(--muted); font-size: .9rem; }
+.status { font-size: .95rem; padding: 10px 12px; border-radius: 10px; background: var(--surface); border: 1px solid var(--line); display: flex; gap: 10px; align-items: flex-start; }
+.status svg { width: 18px; height: 18px; flex: none; margin-top: 2px; }
+.status.warn { border-color: var(--warn); }
+.status.warn svg { color: var(--warn); }
+
+/* Verdict */
+.verdict {
+  position: relative; overflow: hidden; border-radius: 20px; padding: 20px 18px 18px;
+  background: var(--surface); border: 1px solid var(--line);
+  display: flex; flex-direction: column; gap: 14px;
+}
+.verdict::before {
+  content: ""; position: absolute; inset: -40% -10% auto; height: 120%; pointer-events: none;
+  background:
+    radial-gradient(60% 45% at 25% 30%, var(--curtain-a), transparent 70%),
+    radial-gradient(50% 40% at 80% 20%, var(--curtain-b), transparent 70%);
+}
+.verdict > * { position: relative; }
+.v-head { display: flex; align-items: center; gap: 14px; }
+.v-icon { width: 52px; height: 52px; flex: none; }
+.v-word { font-family: var(--font-display); font-weight: 700; font-size: clamp(2.1rem, 9vw, 2.75rem); line-height: 1.02; margin: 0; letter-spacing: -.01em; text-wrap: balance; }
+.v-go .v-word, .v-go .v-icon { color: var(--go); }
+.v-look .v-word, .v-look .v-icon { color: var(--look); }
+.v-wait .v-word, .v-wait .v-icon { color: var(--wait); }
+.v-nodata .v-word, .v-nodata .v-icon { color: var(--muted); }
+.v-low { border-style: dashed; }
+.v-reason { font-size: 1.1rem; line-height: 1.45; margin: 0; max-width: 34em; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; font-size: .82rem; font-weight: 600; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); background: var(--bg); }
+.chip.warn { color: var(--warn); border-color: var(--warn); }
+.chip svg { width: 14px; height: 14px; }
+.answers { margin: 0; display: grid; gap: 0; border-top: 1px solid var(--line); }
+.answers > div { display: grid; grid-template-columns: 8.2em 1fr; gap: 10px; padding: 11px 0; border-bottom: 1px solid var(--line); align-items: baseline; }
+.answers > div:last-child { border-bottom: 0; padding-bottom: 0; }
+.answers dt { color: var(--muted); font-size: .9rem; font-weight: 600; }
+.answers dd { margin: 0; min-width: 0; font-weight: 600; }
+@media (max-width: 480px) { .answers > div { grid-template-columns: 1fr; gap: 2px; } }
+.answers dd small { display: block; font-weight: 400; color: var(--muted); font-size: .88rem; margin-top: 2px; }
+.data-line { font-size: .88rem; color: var(--muted); margin: 0; }
+.sky-line { margin: 0; font-size: .95rem; color: var(--muted); display: flex; flex-wrap: wrap; gap: 2px 14px; }
+.sky-line span { min-width: 0; overflow-wrap: anywhere; }
+.sky-line:empty { display: none; }
+.data-line a { color: var(--muted); }
+
+/* Section cards */
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+.card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.label-forecast { font-size: .75rem; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--violet); border: 1px solid currentColor; border-radius: 6px; padding: 1px 6px; }
+.note { font-size: .88rem; color: var(--muted); margin: 0; }
+
+.window { display: flex; gap: 14px; align-items: center; }
+.window .v-icon { width: 40px; height: 40px; }
+.window-time { font-family: var(--font-display); font-weight: 700; font-size: 1.5rem; line-height: 1.1; }
+.window-detail { color: var(--muted); font-size: .95rem; }
+
+/* Timeline */
+.tl-outer { position: relative; margin-inline: -16px; }
+.tl-outer::after { content: ""; position: absolute; top: 0; right: 0; bottom: 0; width: 28px; pointer-events: none; background: linear-gradient(to right, transparent, var(--surface)); }
+.tl-wrap { position: relative; overflow-x: auto; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; padding: 0 16px 6px 0; }
+table.tl { border-collapse: separate; border-spacing: 0; font-size: .92rem; }
+.tl th, .tl td { padding: 7px 4px; text-align: center; min-width: 60px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.tl tr:last-child th, .tl tr:last-child td { border-bottom: 0; }
+.tl th[scope="row"] { position: sticky; left: 0; z-index: 2; background: var(--surface); text-align: left; padding-left: 16px; min-width: 82px; color: var(--muted); font-weight: 600; font-size: .82rem; border-right: 1px solid var(--line); }
+.tl thead th { font-family: var(--font-data); font-weight: 600; font-size: .95rem; color: var(--fg); }
+.tl thead th small { display: block; font-family: var(--font-body); font-size: .72rem; color: var(--muted); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+.tl .is-now { background: var(--surface-2); }
+.tl .in-best { box-shadow: inset 0 2px 0 var(--accent), inset 0 -2px 0 var(--accent); }
+.tl thead .in-best small { color: var(--accent); }
+.cell-word { display: block; font-size: .78rem; color: var(--muted); line-height: 1.2; margin-top: 2px; }
+.dark-glyph { font-size: 1.05rem; line-height: 1; }
+.cloud-bar { display: block; width: 26px; height: 32px; margin: 0 auto 3px; border-radius: 4px; border: 1px solid var(--line); position: relative; overflow: hidden; background: var(--bg); }
+.cloud-bar i { position: absolute; left: 0; right: 0; bottom: 0; background: var(--muted); opacity: .75; }
+.pips { display: inline-flex; gap: 3px; }
+.pips i { width: 9px; height: 14px; border-radius: 2px; border: 1.5px solid var(--accent); }
+.pips i.on { background: var(--accent); }
+.call-glyph { width: 24px; height: 24px; display: block; margin: 0 auto; }
+.call-go { color: var(--go); } .call-look { color: var(--look); } .call-wait { color: var(--wait); } .call-nodata { color: var(--muted); }
+.disagree { color: var(--warn); font-weight: 700; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: .82rem; color: var(--muted); }
+
+/* Live readings */
+.readings { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.tile { background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.tile.wide { grid-column: 1 / -1; }
+.tile .t-label { font-size: .78rem; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .06em; }
+.tile .t-val { font-family: var(--font-data); font-size: 1.35rem; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.tile .t-val small { font-size: .8rem; color: var(--muted); font-weight: 400; margin-left: 3px; }
+.tile .t-desc { font-size: .88rem; }
+.tile .t-time { font-size: .76rem; color: var(--faint); }
+.tile.is-old .t-val, .tile.is-old .t-desc { color: var(--faint); }
+.spark { width: 100%; height: 34px; display: block; margin-top: 4px; }
+.alerts { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
+.alerts li { font-size: .92rem; display: flex; gap: 8px; align-items: flex-start; }
+.alerts li svg { width: 16px; height: 16px; flex: none; margin-top: 3px; color: var(--warn); }
+
+/* Sources */
+.sources { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; }
+.sources li { padding: 10px 0; border-bottom: 1px solid var(--line); display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; align-items: start; }
+.sources li:last-child { border-bottom: 0; }
+.sources .s-name { font-weight: 600; min-width: 0; }
+.sources .s-name a, #data-line a { display: inline-flex; align-items: center; min-height: 44px; }
+.sources .s-time { grid-column: 1 / -1; font-size: .84rem; color: var(--muted); }
+.badge { font-size: .74rem; font-weight: 700; padding: 2px 8px; border-radius: 6px; border: 1px solid currentColor; white-space: nowrap; display: inline-flex; gap: 4px; align-items: center; }
+.badge.live { color: var(--go); }
+.badge.snap { color: var(--muted); }
+.badge.stale { color: var(--warn); }
+.badge.missing { color: var(--bad); }
+details { border-top: 1px solid var(--line); padding-top: 10px; }
+summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; align-items: center; }
+details p, details li { font-size: .92rem; color: var(--muted); max-width: 62ch; }
+details ul { padding-left: 1.2em; }
+footer { font-size: .82rem; color: var(--faint); text-align: center; }
+
+/* Living sky (WebGPU → WebGL2 → static gradient) */
+#sky { position: fixed; inset: 0 0 auto 0; width: 100%; height: 78vh; z-index: 0; pointer-events: none;
+  -webkit-mask-image: linear-gradient(to bottom, rgba(0,0,0,.35) 0%, rgba(0,0,0,.5) 26%, #000 46%, #000 70%, transparent 100%); mask-image: linear-gradient(to bottom, rgba(0,0,0,.35) 0%, rgba(0,0,0,.5) 26%, #000 46%, #000 70%, transparent 100%);
+  opacity: 0; transition: opacity 2.4s ease; }
+#sky.on { opacity: .8; }
+@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) #sky.on { opacity: .5; } }
+:root[data-theme="light"] #sky.on { opacity: .5; }
+body.night #sky { display: none; }
+:root.night { color-scheme: dark; background: #000; }
+:root.night, body.night .tl-wrap { scrollbar-color: #3d0b0b #000; }
+.wrap { position: relative; z-index: 1; }
+.place, .top { text-shadow: 0 1px 14px var(--bg), 0 0 2px var(--bg); }
+.verdict { background: color-mix(in srgb, var(--surface) 80%, transparent); -webkit-backdrop-filter: blur(10px) saturate(1.2); backdrop-filter: blur(10px) saturate(1.2); }
+.card { background: color-mix(in srgb, var(--surface) 92%, transparent); }
+body.night .verdict, body.night .card { background: var(--surface); }
+
+/* Motion: only what carries information. The sky renders the forecast; the UI itself stays still. */
+@keyframes swap { from { opacity: .001; } to { opacity: 1; } }
+@keyframes grow { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+@keyframes draw { from { stroke-dashoffset: var(--len, 400); } to { stroke-dashoffset: 0; } }
+.v-word.swap, .v-reason.swap { animation: swap .5s ease-out both; }
+.tl.anim .cloud-bar i { transform-origin: bottom; animation: grow .7s cubic-bezier(.2,.8,.2,1) both; animation-delay: calc(var(--c, 0) * 35ms); }
+.readings.anim .spark path.line { stroke-dasharray: var(--len, 400); animation: draw 1.4s ease-out both; }
+.spark path.line { stroke-dasharray: none; }
+.tl .is-now { background: var(--surface-2); }
+.tl th, .tl td { transition: background-color .25s ease; }
+.tl .is-sel { background: color-mix(in srgb, var(--accent) 16%, var(--surface)); }
+.tl .in-frame { background: color-mix(in srgb, var(--accent) 6%, var(--surface)); }
+.tl thead th button { all: unset; display: block; cursor: pointer; padding: 2px 0; border-radius: 6px; min-height: 44px; width: 100%; box-sizing: border-box; }
+.tl thead th button:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
+.btn, .icon-btn { transition: border-color .2s ease, background-color .2s ease; }
+
+/* Sky preview strip: a picture of the selected hour's sky */
+.sky-strip { position: relative; height: 140px; border-radius: 12px; overflow: hidden; background: linear-gradient(180deg, #060b13, #0b1624 70%, #0a0f15); border: 1px solid var(--line); }
+.sky-strip canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; opacity: 0; transition: opacity 1.2s ease; }
+.sky-strip canvas.on { opacity: 1; }
+.strip-cap { position: absolute; left: 10px; right: 10px; top: 8px; line-height: 1.35; display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; color: #eef4f8; font-size: .86rem; text-shadow: 0 1px 6px #000, 0 0 2px #000; }
+.strip-cap strong { font-family: var(--font-data); font-size: 1rem; }
+.strip-cap button { flex: none; white-space: nowrap; font: inherit; font-size: .8rem; font-weight: 600; color: #eef4f8; background: rgba(5, 10, 18, .7); border: 1px solid rgba(255,255,255,.3); border-radius: 999px; min-height: 44px; padding: 0 14px; cursor: pointer; text-shadow: none; }
+.strip-cap button[hidden] { display: none; }
+.sky-static .sky-strip { display: none; }
+body.night .sky-strip { display: none; }
+.tl-hint { font-size: .82rem; color: var(--muted); margin: 0; }
+
+/* Views */
+.views { display: inline-flex; padding: 3px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); }
+.views a { min-height: 36px; padding: 0 11px; border-radius: 999px; display: inline-flex; align-items: center; font-weight: 600; font-size: .9rem; color: var(--muted); text-decoration: none; }
+.views a[aria-current="page"] { background: var(--surface-2); color: var(--fg); box-shadow: inset 0 0 0 1px var(--line); }
+.icon-btn { padding: 0; width: 44px; }
+@media (max-width: 620px) {
+  .top { flex-wrap: wrap; row-gap: 10px; }
+  .tools { display: contents; }
+  .brand { margin-right: auto; }
+  .views { order: 3; flex-basis: 100%; display: grid; grid-template-columns: repeat(3, 1fr); }
+  .views a { min-height: 44px; justify-content: center; font-size: .95rem; }
+}
+
+/* Simple view */
+.simple { display: flex; flex-direction: column; gap: 14px; }
+.hero { border-radius: 22px; padding: 22px 20px; display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; align-items: center;
+  background: color-mix(in srgb, var(--surface) 78%, transparent); border: 1px solid var(--line);
+  -webkit-backdrop-filter: blur(12px) saturate(1.2); backdrop-filter: blur(12px) saturate(1.2); }
+body.night .hero { background: var(--surface); }
+.hero .v-icon { width: 64px; height: 64px; }
+.s-word { font-family: var(--font-display); font-weight: 700; font-size: clamp(2.1rem, 10vw, 2.8rem); line-height: 1.02; margin: 0; letter-spacing: -.01em; text-wrap: balance; }
+.s-reason { margin: 6px 0 0; font-size: 1.12rem; line-height: 1.4; color: var(--fg); }
+.s-best { grid-column: 1 / -1; margin: 10px 0 0; font-size: 1rem; font-weight: 600; padding-top: 12px; border-top: 1px solid var(--line); }
+.s-best:empty { display: none; }
+.hero.v-go .s-word, .hero.v-go .v-icon { color: var(--go); }
+.hero.v-look .s-word, .hero.v-look .v-icon { color: var(--look); }
+.hero.v-wait .s-word, .hero.v-wait .v-icon { color: var(--wait); }
+.hero.v-nodata .s-word, .hero.v-nodata .v-icon { color: var(--muted); }
+.facts { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.facts li { background: color-mix(in srgb, var(--surface) 92%, transparent); border: 1px solid var(--line); border-radius: 14px; padding: 12px 10px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+body.night .facts li { background: var(--surface); }
+.facts svg { width: 22px; height: 22px; color: var(--muted); }
+.facts .f-label { font-size: .78rem; color: var(--muted); font-weight: 600; }
+.facts .f-val { font-weight: 700; font-size: 1rem; line-height: 1.25; }
+.look { display: flex; gap: 16px; align-items: center; }
+.compass { width: 116px; height: 116px; flex: none; }
+.compass .needle { transition: transform 1.2s cubic-bezier(.2,.8,.2,1); transform-origin: 60px 60px; }
+.look-main { margin: 0; font-family: var(--font-display); font-weight: 700; font-size: 1.35rem; line-height: 1.2; text-wrap: balance; }
+.look-sub { margin: 6px 0 0; color: var(--muted); font-size: .98rem; }
+.look-text { min-width: 0; }
+.ribbon-wrap { margin-inline: -16px; overflow-x: auto; overscroll-behavior-x: contain; }
+.ribbon { display: flex; gap: 6px; padding: 2px 16px 4px; width: max-content; }
+.ribbon button { all: unset; box-sizing: border-box; width: 56px; min-height: 64px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; cursor: pointer; font-family: var(--font-data); font-size: .85rem; font-weight: 600; transition: background-color .25s ease, border-color .25s ease; }
+.ribbon button[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--bg)); }
+.ribbon button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.ribbon .call-glyph { width: 22px; height: 22px; margin: 0; }
+.ribbon small { font-family: var(--font-body); font-size: .7rem; color: var(--muted); font-weight: 600; }
+/* Weather */
+.wx-line { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--line); background: color-mix(in srgb, var(--surface) 92%, transparent); color: var(--fg); text-decoration: none; min-height: 48px; }
+.wx-line:hover { border-color: var(--accent); }
+.wx-line .wx-ic { width: 26px; height: 26px; flex: none; color: var(--muted); }
+.wx-line .wl-text { flex: 1; min-width: 0; }
+.wx-line b { font-family: var(--font-data); font-size: 1.1rem; }
+.wx-line .wl-more { color: var(--accent); font-weight: 600; font-size: .88rem; white-space: nowrap; }
+body.night .wx-line { background: var(--surface); }
+.ribbon .r-temp { font-family: var(--font-data); font-size: .78rem; color: var(--fg); font-weight: 600; }
+.wx-ic { width: 24px; height: 24px; display: block; }
+.wx-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.wx-head h2 { margin: 0; }
+.unit-btn { font: inherit; font-weight: 700; font-size: .85rem; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 999px; min-height: 44px; min-width: 52px; padding: 0 12px; cursor: pointer; }
+.unit-btn:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.wx-now-main { display: flex; align-items: center; gap: 14px; }
+.wx-now-main .wx-ic { width: 56px; height: 56px; color: var(--fg); }
+.wx-temp { margin: 0; font-family: var(--font-display); font-size: 3rem; line-height: 1; font-weight: 700; }
+.wx-cond { margin: 4px 0 0; font-weight: 600; color: var(--muted); }
+.wx-stats { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.wx-stats li { background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 10px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.wx-stats span { font-size: .76rem; color: var(--muted); font-weight: 600; }
+.wx-stats b { font-family: var(--font-data); font-size: 1rem; }
+.wx-stats small { font-size: .76rem; color: var(--muted); }
+.wx-empty { margin: 0; color: var(--muted); }
+.days { display: flex; flex-direction: column; gap: 4px; margin: 0 -6px; }
+.wx-day { all: unset; column-gap: 6px; box-sizing: border-box; display: grid; grid-template-columns: minmax(0, 1.7fr) 26px 36px 34px minmax(20px, 1fr) 34px; align-items: center; gap: 8px; padding: 8px 6px; border-radius: 10px; cursor: pointer; min-height: 52px; }
+.wx-day[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 14%, var(--surface)); box-shadow: inset 0 0 0 1px var(--accent); }
+.wx-day:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
+.wx-day .d-name { font-weight: 700; display: block; }
+.wx-day .d-night { grid-column: 1 / -1; font-size: .8rem; color: var(--muted); margin-top: -2px; }
+.wx-day .d-word { font-size: .8rem; color: var(--muted); display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wx-day .wx-ic { color: var(--muted); }
+.wx-day .d-pop, .wx-tl .h-pop { font-family: var(--font-data); font-size: .85rem; color: #8cc8ff; text-align: right; }
+.wx-day .lo, .wx-day .hi { font-family: var(--font-data); font-size: .95rem; text-align: right; }
+.wx-day .lo { color: var(--muted); }
+.wx-day .bar { position: relative; height: 6px; border-radius: 3px; background: var(--surface-2); }
+.wx-day .bar i { position: absolute; top: 0; bottom: 0; border-radius: 3px; background: linear-gradient(90deg, #7fb6ff, #f3d27f); }
+.wx-tl td .wx-ic { margin: 0 auto; color: var(--muted); }
+.wx-tl .h-temp { font-family: var(--font-data); font-weight: 600; font-size: 1rem; }
+.wx-tl .h-wind { display: inline-flex; align-items: center; gap: 2px; font-family: var(--font-data); font-size: .85rem; }
+.wx-tl .h-wind svg { width: 14px; height: 14px; }
+.wx-tl small { display: block; font-size: .72rem; color: var(--muted); }
+.wx-tl small.warn-t, .tl .warn-t { color: var(--warn); }
+.map-box { position: relative; margin-inline: -16px; }
+#cloud-map { display: block; width: 100%; aspect-ratio: 4 / 3; max-height: 70vh; background: #0b1826; }
+.map-time { position: absolute; left: 12px; top: 10px; padding: 3px 9px; border-radius: 8px; background: rgba(5, 10, 18, .75); color: #eef4f8; font-size: .85rem; font-weight: 600; }
+.map-time strong { font-family: var(--font-data); }
+.frames-row { display: flex; align-items: center; gap: 8px; }
+.play-btn { flex: none; width: 44px; min-height: 44px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); cursor: pointer; display: grid; place-items: center; }
+.play-btn svg { width: 18px; height: 18px; }
+.play-btn:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.frames-wrap { flex: 1; min-width: 0; overflow-x: auto; overscroll-behavior-x: contain; }
+.frames { display: flex; gap: 6px; flex: 1; padding: 2px; }
+.frames button { flex: 1; }
+.frames button { all: unset; box-sizing: border-box; min-width: 52px; min-height: 44px; padding: 0 8px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); font-family: var(--font-data); font-size: .85rem; text-align: center; cursor: pointer; display: grid; place-items: center; }
+.frames button[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--bg)); }
+.frames button:disabled, .play-btn:disabled, .scrub input:disabled { opacity: .45; cursor: default; }
+.frames button:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
+.scrub { display: flex; flex-direction: column; gap: 2px; }
+.scrub input { width: 100%; margin: 0; accent-color: var(--accent); height: 44px; cursor: pointer; }
+.scrub-days { position: relative; height: 16px; font-size: .72rem; color: var(--muted); font-weight: 600; }
+.scrub-days span { position: absolute; top: 0; padding-left: 4px; border-left: 1px solid var(--line); white-space: nowrap; line-height: 16px; }
+.map-cmp { margin: 0; font-size: .9rem; }
+.map-cmp small { display: block; color: var(--muted); font-size: .82rem; }
+.map-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: .8rem; color: var(--muted); }
+.map-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.map-legend i { width: 18px; height: 12px; border-radius: 3px; border: 1px solid var(--line); display: inline-block; }
+.sw0 { background: #1f3042; } .sw50 { background: #7d8895; } .sw100 { background: #e3eaf0; }
+.swnd { background: repeating-linear-gradient(45deg, #3a4654 0 3px, #1f3042 3px 6px); }
+body.night #cloud-map { filter: grayscale(1) sepia(1) saturate(6) hue-rotate(-50deg) brightness(.5); }
+body.night .wx-day .bar i { background: var(--accent); }
+body.night .wx-day .d-pop, body.night .wx-tl .h-pop { color: var(--muted); }
+.wx-foot { margin: 0; font-size: .85rem; color: var(--muted); padding: 0 4px; }
+.wx-foot.old { color: var(--warn); }
+.plan-head h2 { margin: 0; }
+.plan-sub { margin: 2px 0 0; color: var(--muted); font-size: .92rem; }
+.link-btn { all: unset; cursor: pointer; color: var(--accent); font-weight: 600; font-size: .9rem; min-height: 44px; display: inline-flex; align-items: center; }
+.link-btn:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.link-btn[hidden] { display: none; }
+.plan .facts li { background: var(--bg); }
+.facts .f-sub { font-size: .74rem; color: var(--warn); font-weight: 600; }
+.look-block { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--line); padding-top: 12px; }
+.look-title { margin: 0; font-size: 1rem; }
+.look-block[hidden] { display: none; }
+.look-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.look-head h2 { margin: 0; }
+.look-when { font-size: .85rem; font-weight: 600; color: var(--muted); }
+.look.off .compass { display: none; }
+.ribbon .r-day { font-family: var(--font-body); font-size: .68rem; font-weight: 700; color: var(--accent); line-height: 1; }
+.ribbon button.new-day { box-shadow: inset 2px 0 0 var(--accent); }
+.ribbon .r-word { font-family: var(--font-body); font-size: .7rem; font-weight: 700; color: var(--muted); }
+.hour-line { margin: 0; font-size: .92rem; color: var(--muted); }
+.hour-line strong { color: var(--fg); font-family: var(--font-data); }
+.nearby { margin: 0; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--line); background: color-mix(in srgb, var(--surface) 92%, transparent); font-size: .95rem; }
+.nearby strong { color: var(--accent); }
+.nearby small { display: block; margin-top: 4px; color: var(--muted); font-size: .82rem; }
+.nearby .link-btn { display: flex; }
+body.night .nearby { background: var(--surface); }
+.tip { margin: 0; font-size: .95rem; color: var(--muted); padding: 0 4px; }
+.s-foot { margin: 0; font-size: .88rem; color: var(--muted); padding: 0 4px; }
+.s-foot a { color: var(--accent); font-weight: 600; }
+
+/* Loading skeleton */
+.skel { color: transparent !important; background: linear-gradient(90deg, var(--surface-2), var(--line), var(--surface-2)); background-size: 200% 100%; animation: shimmer 1.4s ease infinite; border-radius: 8px; }
+@keyframes shimmer { to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+@media (min-width: 520px) {
+  .readings { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+</style>
+
+<canvas id="sky" aria-hidden="true"></canvas>
+<div class="wrap" id="app">
+  <header class="top">
+    <div class="brand" aria-label="Aurora Watch">
+      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 18c3-9 6-12 9-12s6 3 9 12" stroke="var(--accent)" stroke-width="2" stroke-linecap="round"/><path d="M6 18c2-5 4-7 6-7s4 2 6 7" stroke="var(--violet)" stroke-width="2" stroke-linecap="round" opacity=".8"/></svg>
+      <span class="brand-name">Aurora Watch</span>
+    </div>
+    <div class="tools">
+      <nav class="views" aria-label="View">
+        <a href="#home" id="nav-simple" aria-current="page">Simple</a><a href="#weather" id="nav-weather">Weather</a><a href="#pro" id="nav-pro">Pro</a>
+      </nav>
+      <button class="icon-btn" id="night-btn" type="button" aria-pressed="false" title="Red night-vision mode">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg>
+        <span class="sr">Night vision</span>
+      </button>
+      <button class="icon-btn" id="refresh-btn" type="button" title="Refresh forecast">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.7"/><path d="M20 4v5h-5"/></svg>
+        <span class="sr" id="refresh-label">Refresh</span>
+      </button>
+    </div>
+  </header>
+
+  <section class="place" aria-label="Location">
+    <div>
+      <h1 class="place-name" id="place-name">Tromsø, Norway</h1>
+      <div class="place-meta" id="place-meta"><span class="clock num" id="place-clock">--:--</span><span id="place-tz">Europe/Oslo</span></div>
+      <div id="snap-tag" class="snap-tag" hidden></div>
+    </div>
+    <div class="loc-actions">
+      <button class="btn" id="geo-btn" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
+        <span id="geo-label">Use my location</span>
+      </button>
+      <div class="search">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <label for="city-search" class="sr">Search for a city</label>
+        <input id="city-search" type="search" autocomplete="off" spellcheck="false" placeholder="Search a city"
+          role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="city-list">
+        <ul class="listbox" id="city-list" role="listbox" aria-label="Matching cities" hidden></ul>
+      </div>
+    </div>
+    <div id="loc-status" role="status" aria-live="polite"></div>
+  </section>
+
+  <div class="sr" aria-live="polite" id="announcer"></div>
+  <main id="simple-view" class="simple">
+    <section class="hero v-nodata" id="s-hero">
+      <span id="s-icon"></span>
+      <div class="hero-text">
+        <p class="s-word" id="s-word">Loading forecast…</p>
+        <p class="s-reason" id="s-reason"></p>
+      </div>
+      <p class="s-best" id="s-best"></p>
+    </section>
+    <section class="card plan" id="s-plan" aria-labelledby="plan-h">
+      <div class="plan-head"><h2 id="plan-h">Right now</h2><p class="plan-sub" id="plan-sub"></p><button type="button" class="link-btn" id="plan-jump" hidden>Show this hour below</button></div>
+      <ul class="facts" id="s-facts" aria-label="Conditions"></ul>
+      <div class="look-block">
+        <h3 class="look-title">Where to look</h3>
+        <div class="look">
+          <svg class="compass" id="compass" viewBox="0 0 120 120" aria-hidden="true"></svg>
+          <div class="look-text"><p class="look-main" id="look-main"></p><p class="look-sub" id="look-sub"></p></div>
+        </div>
+      </div>
+    </section>
+    <p class="nearby" id="s-near" hidden></p>
+    <section class="card" aria-labelledby="tn-h">
+      <h2 id="tn-h">Hour by hour</h2>
+      <div class="ribbon-wrap"><div class="ribbon" id="ribbon" role="group" aria-label="Choose an hour (arrow keys move between hours)"></div></div>
+      <p class="hour-line" id="strip-cap" aria-live="polite"></p>
+      <p class="note">Go = go outside · Maybe = worth a quick look · Light, Twilight, Cloudy = what’s in the way · Weak = aurora is unlikely to be visible here.</p>
+    </section>
+    <p class="tip" id="s-tip" hidden></p>
+    <p class="s-foot" id="s-updated"></p>
+  </main>
+
+  <main id="weather-view" class="simple" hidden>
+    <section class="card" aria-labelledby="wxn-h">
+      <div class="wx-head"><h2 id="wxn-h">Weather now</h2><button type="button" class="unit-btn" id="unit-btn">°C</button></div>
+      <div id="wx-now"><p class="wx-empty">Loading the forecast…</p></div>
+    </section>
+    <section class="card" aria-labelledby="wxd-h">
+      <h2 id="wxd-h">Next 7 days</h2>
+      <p class="note">The % beside each day is its highest hourly chance of rain or snow.</p>
+      <div class="days" id="wx-days" role="group" aria-label="Choose a day"></div>
+    </section>
+    <section class="card" aria-labelledby="wxh-h">
+      <div class="card-head"><h2 id="wxh-h">Hour by hour</h2><span class="label-forecast">Forecast</span></div>
+      <div class="tl-outer"><div class="tl-wrap" id="wx-tl-wrap" tabindex="0" aria-labelledby="wxh-h"></div></div>
+    </section>
+    <section class="card" aria-labelledby="map-h" id="cloud-card">
+      <div class="card-head"><h2 id="map-h">Cloud map</h2><span class="label-forecast">Forecast</span></div>
+      <div class="map-box"><canvas id="cloud-map" role="img" aria-label="Cloud forecast map"></canvas><div class="map-time" id="map-time"></div></div>
+      <p class="map-cmp" id="map-cmp"></p>
+      <div class="scrub"><input type="range" id="map-scrub" min="0" max="1" step="1" value="0" aria-label="Map time"><div class="scrub-days" id="scrub-days" aria-hidden="true"></div></div>
+      <div class="frames-row">
+        <button type="button" class="play-btn" id="map-play" aria-pressed="false" aria-label="Play the next 7 days"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></button>
+        <div class="frames" id="map-frames" role="group" aria-label="Step the map time"><button type="button" data-step="-1" aria-label="3 hours earlier">‹ 3 h</button><button type="button" data-step="1" aria-label="3 hours later">3 h ›</button></div>
+      </div>
+      <div class="map-legend" aria-hidden="true"><span><i class="sw0"></i>Clear sky</span><span><i class="sw50"></i>Partly cloudy</span><span><i class="sw100"></i>Overcast</span><span><i class="swnd"></i>Not covered</span></div>
+      <p class="note">White is cloud, like a satellite photo; dark shows clear sky over land and sea. Each block is one forecast point; the dashed outline is the block the regional figure comes from.</p>
+      <p class="note" id="map-note"></p>
+    </section>
+    <p class="wx-foot" id="wx-foot"></p>
+  </main>
+
+  <div id="pro-view" hidden>
+  <section class="verdict v-nodata" id="verdict" aria-labelledby="v-word" aria-busy="true">
+    <div class="v-head">
+      <span id="v-icon-slot"></span>
+      <div>
+        <div class="eyebrow">Right now</div>
+        <p class="v-word skel" id="v-word">Checking the sky</p>
+      </div>
+    </div>
+    <p class="v-reason skel" id="v-reason">Loading cloud cover, darkness and aurora activity for this place.</p>
+    <p class="sky-line" id="sky-line"></p>
+    <div class="chips" id="v-chips"></div>
+    <dl class="answers" id="answers">
+      <div><dt>Can aurora reach here?</dt><dd id="a-visible"><span class="skel">Loading</span></dd></div>
+      <div><dt>Where to look</dt><dd id="a-now"><span class="skel">Loading</span></dd></div>
+      <div><dt>Next best chance</dt><dd id="a-next"><span class="skel">Loading</span></dd></div>
+    </dl>
+    <p class="data-line" id="data-line">Loading data…</p>
+  </section>
+
+  <section class="card" aria-labelledby="win-h">
+    <div class="card-head"><h2 id="win-h">Window details</h2><span class="label-forecast">Forecast</span></div>
+    <div id="window-body"><p class="note skel">Finding the best hours…</p></div>
+  </section>
+
+  <section class="card" aria-labelledby="tl-h">
+    <div class="card-head"><h2 id="tl-h">Next 12 hours</h2><span class="label-forecast">Forecast</span></div>
+    <div class="sky-strip"><canvas id="sky-strip-pro" aria-hidden="true"></canvas><div class="strip-cap"><span id="strip-cap-pro"></span><button type="button" id="strip-now" hidden>Back to now</button></div></div>
+    <p class="tl-hint" id="tl-note">Call: Go = go outside · Maybe = worth a quick look · Wait = not worth going out.</p>
+    <div class="tl-outer"><div class="tl-wrap" id="tl-wrap" tabindex="0" role="region" aria-labelledby="tl-h"></div></div>
+    <div class="legend" aria-hidden="true">
+      <span>● dark · ◐ twilight · ○ daylight</span>
+      <span>▮▮▮ aurora outlook: strong / possible / weak</span>
+      <span class="disagree">≠</span><span>weather models disagree</span>
+    </div>
+    <p class="note">Forecast timing can shift by an hour or more.</p>
+  </section>
+
+  <section class="card" aria-labelledby="live-h">
+    <div class="card-head"><h2 id="live-h">Space weather readings</h2><span class="note" id="live-age"></span></div>
+    <div class="readings" id="readings"></div>
+    <div>
+      <div class="eyebrow" style="margin-bottom:6px">Incoming disturbances</div>
+      <ul class="alerts" id="alerts"><li class="note">Loading NOAA alerts…</li></ul>
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="src-h">
+    <h2 id="src-h">Data and sources</h2>
+    <ul class="sources" id="sources"></ul>
+    <p class="note" id="host-note"></p>
+    <details>
+      <summary>How Aurora Watch makes its call</summary>
+      <ul>
+        <li><strong>Darkness</strong> comes from the Sun’s position, calculated for this place and hour. Below 12° under the horizon counts as dark. Between 6° and 12° only bright aurora shows.</li>
+        <li><strong>Cloud</strong> is Open-Meteo’s total cloud cover for the hour, from the best regional model. A second model (ECMWF) is shown as a check, and a ≠ marks hours where they differ by 40 points or more.</li>
+        <li><strong>Aurora reach</strong> for the current hour uses NOAA’s OVATION nowcast (an intensity index, not a chance of seeing aurora) at the nearest grid point, plus anything within about 7° of latitude, which can show low on the horizon. Later hours use NOAA’s 3-hour Kp forecast. When the forecast and NOAA’s real-time Kp estimate differ by 1.5 or more, the next nine hours lean on the real-time value, fading back to the forecast (never downward while NOAA warnings are active) and a simple rule: the oval’s edge sits near corrected magnetic latitude 66.5° − 2° × Kp around midnight. Near dusk and dawn it sits a little closer to the pole.</li>
+        <li><strong>Moonlight</strong> lowers faint or horizon-only outlooks by one step when the Moon is more than half lit and above 10°.</li>
+        <li><strong>Solar wind</strong> takes roughly 40–70 minutes to travel from the L1 monitor to Earth. A strong southward Bz can raise the outlook for the next hour or two when the reading is fresh.</li>
+        <li><strong>The call</strong>: “Go outside” needs full darkness, less than 40% cloud with both weather models agreeing, and strong reach. “Worth a quick look” needs less than 70% cloud and possible reach. Anything else is “Keep waiting”. When cloud or aurora data are missing, Aurora Watch says so instead of guessing.</li>
+      </ul>
+    </details>
+  </section>
+
+  </div>
+  <footer>Aurora Watch · Data: NOAA SWPC and Open-Meteo<span class="sr" id="sky-badge">Sky: loading</span></footer>
+</div>
+
+<script>
+(() => {
+'use strict';
+
+/* ---------- Config and test hooks (query params only work in local testing) ---------- */
+const Q = (() => { try { return new URLSearchParams(location.search); } catch { return new URLSearchParams(); } })();
+const DATA_BASE = (Q.get('data') || 'data').replace(/[^\w\-\/]/g, '');
+const NOW_OFFSET = (() => { const n = Q.get('now'); if (!n) return 0; const t = Date.parse(n); return Number.isFinite(t) ? t - Date.now() : 0; })();
+const now = () => Date.now() + NOW_OFFSET;
+const LIVE_TIMEOUT = 8000;
+const SWPC = 'https://services.swpc.noaa.gov';
+const DEFAULT_CITY = 3133895; // Tromsø
+const H = 3600e3;
+
+/* ---------- Small utilities ---------- */
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const rad = d => d * Math.PI / 180, deg = r => r * 180 / Math.PI;
+const isNum = v => typeof v === 'number' && Number.isFinite(v);
+const store = {
+  get(k) { try { const v = window.localStorage.getItem(k); return v == null ? null : JSON.parse(v); } catch { return null; } },
+  set(k, v) { try { window.localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage unavailable */ } }
+};
+function utc(t) {
+  if (t == null) return null;
+  let s = String(t).trim().replace(' ', 'T');
+  if (!/[zZ]|[+-]\d\d:?\d\d$/.test(s)) s += 'Z';
+  const ms = Date.parse(s);
+  return Number.isFinite(ms) ? ms : null;
+}
+function rowsOf(arr) {
+  if (!Array.isArray(arr) || !arr.length) return [];
+  if (Array.isArray(arr[0])) { const h = arr[0].map(String); return arr.slice(1).map(r => Object.fromEntries(h.map((k, i) => [k, r[i]]))); }
+  return arr;
+}
+function ago(ms) {
+  if (!isNum(ms)) return 'unknown';
+  const m = Math.round((now() - ms) / 60000);
+  if (m < 1) return 'just now';
+  if (m < 60) return `${m} min ago`;
+  const h = Math.floor(m / 60);
+  if (h < 48) return `${h} h ${m % 60 ? (m % 60) + ' min ' : ''}ago`;
+  return `${Math.round(h / 24)} days ago`;
+}
+function kpStr(kp) {
+  if (!isNum(kp)) return '–';
+  const n = Math.round(kp * 3) / 3, b = Math.round(n), d = n - b;
+  return d > 0.1 ? `${b}+` : d < -0.1 ? `${b}−` : `${b}`;
+}
+function haversineKm(a, b, c, d) {
+  const dLat = rad(c - a), dLon = rad(d - b);
+  const x = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a)) * Math.cos(rad(c)) * Math.sin(dLon / 2) ** 2;
+  return 6371 * 2 * Math.asin(Math.min(1, Math.sqrt(x)));
+}
+
+/* ---------- Time zone formatting (all math in UTC ms; Intl only for display) ---------- */
+const fmtCache = new Map();
+function fmt(tz, opts) {
+  const key = tz + JSON.stringify(opts);
+  if (!fmtCache.has(key)) {
+    let f;
+    try { f = new Intl.DateTimeFormat(undefined, { timeZone: tz, ...opts }); }
+    catch { f = new Intl.DateTimeFormat(undefined, { timeZone: 'UTC', ...opts }); }
+    fmtCache.set(key, f);
+  }
+  return fmtCache.get(key);
+}
+const tTime = (ms, tz) => tShort(ms, tz);
+const tHour = (ms, tz) => tShort(ms, tz);
+const tDay = (ms, tz) => fmt(tz, { weekday: 'short' }).format(ms);
+const tDate = (ms, tz) => fmt(tz, { year: 'numeric', month: '2-digit', day: '2-digit' }).format(ms);
+function tOffset(ms, tz) {
+  try { const p = fmt(tz, { timeZoneName: 'shortOffset' }).formatToParts(ms).find(x => x.type === 'timeZoneName'); return p ? p.value : ''; }
+  catch { return ''; }
+}
+const tUTC = ms => fmt('UTC', { hour: 'numeric', minute: '2-digit' }).format(ms);
+function dayLabel(ms, tz) {
+  const today = tDate(now(), tz), d = tDate(ms, tz);
+  const hr = t => Number(fmt(tz, { hour: 'numeric', hourCycle: 'h23' }).format(t));
+  if (d === today) {
+    if (hr(ms) < 12 && hr(now()) < 12) return 'This morning';
+    if (hr(ms) < 17) return 'This afternoon';
+    return hr(now()) < 6 ? 'This evening' : 'Tonight';
+  }
+  if (d === tDate(now() + 24 * H, tz)) return 'Tomorrow';
+  return tDay(ms, tz);
+}
+
+/* ---------- Astronomy ---------- */
+function sunMoon(ms, lat, lon) {
+  const jd = ms / 86400000 + 2440587.5, d = jd - 2451545, T = d / 36525;
+  const L0 = (280.46646 + T * (36000.76983 + T * 0.0003032)) % 360;
+  const M = 357.52911 + T * (35999.05029 - 0.0001537 * T);
+  const C = Math.sin(rad(M)) * (1.914602 - T * (0.004817 + 0.000014 * T)) + Math.sin(rad(2 * M)) * (0.019993 - 0.000101 * T) + Math.sin(rad(3 * M)) * 0.000289;
+  const om = 125.04 - 1934.136 * T;
+  const lam = rad(L0 + C - 0.00569 - 0.00478 * Math.sin(rad(om)));
+  const eps = rad(23 + (26 + (21.448 - T * (46.815 + T * (0.00059 - T * 0.001813))) / 60) / 60 + 0.00256 * Math.cos(rad(om)));
+  const sDec = Math.asin(Math.sin(eps) * Math.sin(lam));
+  const sRA = Math.atan2(Math.cos(eps) * Math.sin(lam), Math.cos(lam));
+  const gmst = rad(((280.46061837 + 360.98564736629 * d + 0.000387933 * T * T) % 360 + 360) % 360);
+  const alt = (ra, dec) => deg(Math.asin(Math.sin(rad(lat)) * Math.sin(dec) + Math.cos(rad(lat)) * Math.cos(dec) * Math.cos(gmst + rad(lon) - ra)));
+  // Moon (low precision)
+  const e = rad(23.4397);
+  const Lm = rad(218.316 + 13.176396 * d), Mm = rad(134.963 + 13.064993 * d), F = rad(93.272 + 13.229350 * d);
+  const l = Lm + rad(6.289) * Math.sin(Mm), b = rad(5.128) * Math.sin(F), dist = 385001 - 20905 * Math.cos(Mm);
+  const mRA = Math.atan2(Math.sin(l) * Math.cos(e) - Math.tan(b) * Math.sin(e), Math.cos(l));
+  const mDec = Math.asin(Math.sin(b) * Math.cos(e) + Math.cos(b) * Math.sin(e) * Math.sin(l));
+  const phi = Math.acos(clamp(Math.sin(sDec) * Math.sin(mDec) + Math.cos(sDec) * Math.cos(mDec) * Math.cos(sRA - mRA), -1, 1));
+  const inc = Math.atan2(149598000 * Math.sin(phi), dist - 149598000 * Math.cos(phi));
+  return { sun: alt(sRA, sDec), moon: alt(mRA, mDec), moonFrac: (1 + Math.cos(inc)) / 2 };
+}
+function darkness(sunAlt) {
+  if (sunAlt < -12) return { lvl: 2, word: 'Dark', glyph: '●' };
+  if (sunAlt < -6) return { lvl: 1, word: 'Twilight', glyph: '◐' };
+  return { lvl: 0, word: 'Light', glyph: '○' };
+}
+// Centered-dipole geomagnetic latitude (pole ~80.8°N, 72.7°W for 2025–26). Approximate by a few degrees.
+function magLat(lat, lon) {
+  const pl = rad(80.8), pn = rad(-72.7);
+  return deg(Math.asin(Math.sin(rad(lat)) * Math.sin(pl) + Math.cos(rad(lat)) * Math.cos(pl) * Math.cos(rad(lon) - pn)));
+}
+
+/* ---------- Aurora reach ---------- */
+const LEVEL_WORD = ['Unlikely', 'Weak', 'Possible', 'Strong'];
+function kpReach(kp, mlatAbs) {
+  if (!isNum(kp)) return null;
+  const edge = 66.5 - 2 * kp, pole = 74 - 1.1 * kp, d = mlatAbs - edge;
+  let lvl, where;
+  if (d >= 0) {
+    if (mlatAbs > pole + 3 && kp < 5) { lvl = 2; where = 'horizon-eq'; } // poleward of a quiet oval
+    else { lvl = 3; where = 'overhead'; }
+    if (d < 2 && kp < 4) lvl = Math.min(lvl, 2); // right at the oval's edge
+  }
+  else if (d >= -4) { lvl = 2; where = 'horizon'; }
+  else if (d >= -7) { lvl = 1; where = 'horizon'; }
+  else { lvl = 0; where = 'none'; }
+  if (kp < 3 && lvl > 2) lvl = 2; // quiet conditions: faint even under the oval
+  return { lvl, where, kp, basis: 'kp' };
+}
+// Corrected geomagnetic latitude: AACGM-v2 values are precomputed per city; elsewhere the dipole is nudged by the nearest city's correction.
+function locMlat(lat, lon) {
+  let best = null, bd = Infinity;
+  for (const c of state.cities) { if (!isNum(c.mlat)) continue; const d = haversineKm(lat, lon, c.lat, c.lon); if (d < bd) { bd = d; best = c; } }
+  const dip = magLat(lat, lon);
+  if (!best || bd > 1500) return dip;
+  if (bd < 1) return best.mlat;
+  return dip + (best.mlat - magLat(best.lat, best.lon));
+}
+function buildOvationGrid(ov) {
+  if (!ov || !ov.grid) return null;
+  const rows = new Map();
+  for (const [lat, arr] of Object.entries(ov.grid)) {
+    const row = new Uint8Array(360);
+    for (let i = 0; i + 1 < arr.length; i += 2) row[((arr[i] % 360) + 360) % 360] = clamp(arr[i + 1], 0, 255);
+    rows.set(Number(lat), row);
+  }
+  return { rows, minAbsLat: ov.minAbsLat || 35 };
+}
+function ovValue(g, lat, lon) {
+  const la = Math.round(lat), lo = ((Math.round(lon) % 360) + 360) % 360;
+  if (Math.abs(la) < g.minAbsLat) return 0;
+  const r = g.rows.get(la); return r ? r[lo] : 0;
+}
+function ovationReach(g, lat, lon) {
+  const local = ovValue(g, lat, lon);
+  let best = null;
+  for (let dl = 1; dl <= 7; dl++) {
+    for (const s of [1, -1]) {
+      let v = 0;
+      for (let dlon = -2; dlon <= 2; dlon++) v = Math.max(v, ovValue(g, lat + s * dl, lon + dlon));
+      if (v >= 10 && !best) best = { v, dl, dir: s * Math.sign(lat || 1) > 0 ? 'poleward' : 'equatorward', north: s > 0 };
+    }
+    if (best) break;
+  }
+  let lvl = 0, where = 'none';
+  if (local >= 25) { lvl = 3; where = 'overhead'; }
+  else if (local >= 10) { lvl = 2; where = 'overhead'; }
+  else if (best && best.dl <= 5) { lvl = 2; where = 'horizon'; }
+  else if (best || local >= 4) { lvl = 1; where = best ? 'horizon' : 'overhead'; }
+  return { lvl, where, local, near: best, basis: 'ovation' };
+}
+
+/* ---------- Solar wind summaries ---------- */
+function seriesOf(block, key) {
+  if (!block || !block.series) return [];
+  const t = block.series.t || [], v = block.series[key] || [];
+  const out = [];
+  for (let i = 0; i < t.length; i++) if (isNum(v[i]) && isNum(t[i])) out.push({ t: t[i], v: v[i] });
+  return out;
+}
+function median(a) { const b = a.slice().sort((x, y) => x - y); return b.length ? b[Math.floor(b.length / 2)] : null; }
+function windowVals(pts, from, to) { return pts.filter(p => p.t > from && p.t <= to).map(p => p.v); }
+function solarWind(space) {
+  const bz = seriesOf(space.mag, 'bz_gsm'), bt = seriesOf(space.mag, 'bt');
+  const sp = seriesOf(space.wind, 'proton_speed'), dn = seriesOf(space.wind, 'proton_density');
+  const last = a => a.length ? a[a.length - 1] : null;
+  const L = last(bz);
+  const out = { bz, bt: last(bt), speed: last(sp), density: last(dn), bzNow: L, magT: space.mag?.latest ?? L?.t ?? null, windT: space.wind?.latest ?? last(sp)?.t ?? null };
+  if (L) {
+    out.bz15 = median(windowVals(bz, L.t - 15 * 60e3, L.t));
+    out.bz30 = median(windowVals(bz, L.t - 30 * 60e3, L.t));
+    const prev = median(windowVals(bz, L.t - 45 * 60e3, L.t - 15 * 60e3));
+    if (isNum(out.bz15) && isNum(prev)) out.bzTrend = out.bz15 - prev < -2 ? 'turning south' : out.bz15 - prev > 2 ? 'turning north' : 'steady';
+  }
+  if (out.speed) {
+    out.leadMin = Math.round(1.5e6 / out.speed.v / 60);
+    const before = median(windowVals(sp, out.speed.t - 60 * 60e3, out.speed.t - 30 * 60e3));
+    out.shock = isNum(before) && out.speed.v - before >= 100 && out.density && out.density.v >= 15;
+  }
+  return out;
+}
+
+/* ---------- NOAA alerts ---------- */
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+function parseAlerts(rows, tNow, tz) {
+  const T = ms => tz ? `${tDay(ms, tz)} ${tTime(ms, tz)} local` : `${tUTC(ms)} UTC`;
+  const D = ms => fmt(tz || 'UTC', { month: 'short', day: 'numeric' }).format(ms);
+  if (!Array.isArray(rows)) return [];
+  const items = [];
+  const cancelled = new Set();
+  const sorted = rows.slice().sort((a, b) => b.t - a.t);
+  for (const a of sorted) {
+    const m = a.msg || '', code = a.code || '';
+    const serial = (m.match(/Serial Number:\s*(\d+)/) || [])[1];
+    const cancelRef = (m.match(/Cancel Serial Number:\s*(\d+)/i) || [])[1];
+    if (/CANCEL/i.test(code) || /^\s*CANCEL/m.test(m)) { if (cancelRef) cancelled.add(cancelRef); continue; }
+    if (serial && cancelled.has(serial)) continue;
+    const um = m.match(/(?:Now Valid Until|Valid To|Extended to):\s*(\d{4}) (\w{3}) (\d{1,2}) (\d\d)(\d\d) UTC/);
+    const until = um && MONTHS.indexOf(um[2]) >= 0 ? Date.UTC(+um[1], MONTHS.indexOf(um[2]), +um[3], +um[4], +um[5]) : null;
+    if (/^WATA/.test(code)) {
+      if (items.some(x => x.kind === 'watch')) continue; // newest watch supersedes earlier ones
+      // "Nov 26:  G1 (Minor)" pairs; keep if any listed day is today or later (UTC)
+      const issuedYear = new Date(a.t).getUTCFullYear();
+      const days = [...m.matchAll(/(\w{3}) (\d{1,2}):\s+(G\d|None)/g)].filter(x => MONTHS.indexOf(x[1]) >= 0).map(x => {
+        let d = Date.UTC(issuedYear, MONTHS.indexOf(x[1]), +x[2], 23, 59, 59);
+        if (d < a.t - 180 * 24 * H) d = Date.UTC(issuedYear + 1, MONTHS.indexOf(x[1]), +x[2], 23, 59, 59); // watch issued in late Dec for early Jan
+        return { d, g: x[3] };
+      });
+      const upcoming = days.filter(x => x.d >= tNow && x.g !== 'None');
+      if (!upcoming.length) continue;
+      const top = upcoming.reduce((a, b) => (b.g > a.g ? b : a));
+      items.push({ kind: 'watch', t: a.t, text: `NOAA ${top.g} storm watch through ${D(upcoming[upcoming.length - 1].d)}. Arrival can shift by 6–12 h.` });
+    } else if (/^WARK0[4-9]/.test(code)) {
+      if (until && until < tNow) continue;
+      items.push({ kind: 'warning', t: a.t, text: `NOAA warning: Kp ${code.slice(4, 6).replace(/^0/, '')}+ expected${until ? ' until ' + T(until) : ''}.` });
+    } else if (/^WARSUD/.test(code)) {
+      if (until && until < tNow) continue;
+      items.push({ kind: 'warning', t: a.t, text: 'NOAA warning: a solar wind shock is expected to arrive soon (sudden impulse).' });
+    } else if (/^ALTK0[4-9]/.test(code)) {
+      if (tNow - a.t > 6 * H) continue;
+      items.push({ kind: 'alert', t: a.t, text: `NOAA alert: Kp ${code.slice(4, 6).replace(/^0/, '')} reached at ${T(a.t)}.` });
+    } else if (/^SUMSUD/.test(code)) {
+      if (tNow - a.t > 12 * H) continue;
+      items.push({ kind: 'alert', t: a.t, text: `A solar wind shock reached Earth around ${T(a.t)}.` });
+    }
+  }
+  return items;
+}
+
+/* ---------- Data loading ---------- */
+const state = {
+  cities: [], space: null, wx: null, grid: null, cloudmap: null,
+  liveSpace: false, liveWx: null, triedLive: false,
+  loc: null, loadError: null, loading: true, lastCheck: null, hasLive: false
+};
+async function getJSON(url, ms, opts = {}) {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), ms);
+  try {
+    const r = await fetch(url, { signal: ctl.signal, cache: 'no-store', ...opts });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    return await r.json();
+  } finally { clearTimeout(timer); }
+}
+function validSpace(s) { return s && typeof s === 'object' && (s.mag || s.kpForecast || s.ovation); }
+function validWx(w) { return w && isNum(w.start) && w.cities && typeof w.cities === 'object'; }
+async function loadSnapshot() {
+  const [c, s, w] = await Promise.allSettled([
+    getJSON(`${DATA_BASE}/cities.json`, 15000), getJSON(`${DATA_BASE}/space.json`, 15000), getJSON(`${DATA_BASE}/weather.json`, 15000)
+  ]);
+  fcFiles.clear();
+  if (state.cloudmap) loadMapData(true);
+  const errs = [];
+  if (c.status === 'fulfilled' && Array.isArray(c.value) && c.value.length) state.cities = c.value; else errs.push('city list');
+  if (s.status === 'fulfilled' && validSpace(s.value)) { if (!state.liveSpace) { state.space = s.value; state.grid = buildOvationGrid(s.value.ovation); } } else errs.push('space weather');
+  if (w.status === 'fulfilled' && validWx(w.value)) state.wx = w.value; else errs.push('weather');
+  state.loadError = errs.length ? errs : null;
+}
+// Live attempt: works only where the host allows outside requests. Never blocks first paint.
+async function tryLiveSpace() {
+  const get = p => getJSON(SWPC + p, LIVE_TIMEOUT, { mode: 'cors' });
+  const [mag, wind, kpo, kpf, kp1, al, sc, ov] = await Promise.allSettled([
+    get('/json/rtsw/rtsw_mag_1m.json'), get('/json/rtsw/rtsw_wind_1m.json'), get('/products/noaa-planetary-k-index.json'),
+    get('/products/noaa-planetary-k-index-forecast.json'), get('/json/planetary_k_index_1m.json'), get('/products/alerts.json'),
+    get('/products/noaa-scales.json'), get('/json/ovation_aurora_latest.json')
+  ]);
+  const okv = r => r.status === 'fulfilled' ? r.value : null;
+  if (![mag, kpf, ov].some(r => r.status === 'fulfilled')) return false;
+  const t0 = Date.now();
+  const sp = { builtAt: t0, live: true };
+  const rtsw = (raw, fields, url) => {
+    if (!Array.isArray(raw)) return null;
+    const pts = raw.filter(r => r.active === true && (r.overall_quality == null || r.overall_quality === 0))
+      .map(r => ({ t: utc(r.time_tag), ...Object.fromEntries(fields.map(f => [f, isNum(r[f]) && r[f] > -999 ? r[f] : null])) }))
+      .filter(p => p.t).sort((a, b) => a.t - b.t);
+    if (!pts.length) return null;
+    const latest = pts[pts.length - 1].t, recent = pts.filter(p => p.t >= latest - 3 * H);
+    const series = { t: recent.map(p => p.t) }; fields.forEach(f => (series[f] = recent.map(p => p[f])));
+    return { url, latest, series };
+  };
+  sp.mag = rtsw(okv(mag), ['bt', 'bz_gsm'], SWPC + '/json/rtsw/rtsw_mag_1m.json');
+  sp.wind = rtsw(okv(wind), ['proton_speed', 'proton_density'], SWPC + '/json/rtsw/rtsw_wind_1m.json');
+  if (okv(kpo)) sp.kpObserved = { url: SWPC + '/products/noaa-planetary-k-index.json', rows: rowsOf(okv(kpo)).map(o => ({ t: utc(o.time_tag), kp: Number(o.Kp ?? o.kp) })).filter(o => o.t && isNum(o.kp)).slice(-16) };
+  if (okv(kpf)) sp.kpForecast = { url: SWPC + '/products/noaa-planetary-k-index-forecast.json', rows: rowsOf(okv(kpf)).map(o => ({ t: utc(o.time_tag), kp: Number(o.kp ?? o.Kp), type: String(o.observed || '').toLowerCase(), g: o.noaa_scale ?? null })).filter(o => o.t && isNum(o.kp)) };
+  if (Array.isArray(okv(kp1))) { const r = okv(kp1).map(o => ({ t: utc(o.time_tag), kp: Number(o.estimated_kp) })).filter(o => o.t && isNum(o.kp)); sp.kpNow = { url: SWPC + '/json/planetary_k_index_1m.json', rows: r.slice(-30) }; }
+  if (Array.isArray(okv(al))) sp.alerts = { url: SWPC + '/products/alerts.json', rows: okv(al).map(a => { const msg = String(a.message || '').replace(/\r/g, ''); return { t: utc(a.issue_datetime), code: (msg.match(/Message Code:\s*([A-Z0-9]+)/) || [])[1] || '', msg }; }).filter(a => a.t && a.t > t0 - 96 * H) };
+  if (okv(sc) && okv(sc)['0']) { const s0 = okv(sc)['0']; sp.scales = { url: SWPC + '/products/noaa-scales.json', now: { t: utc(`${s0.DateStamp}T${s0.TimeStamp}`), g: s0.G }, day1: okv(sc)['1']?.G ?? null }; }
+  const o = okv(ov);
+  if (o && Array.isArray(o.coordinates)) {
+    const grid = {};
+    for (const [lon, lat, v] of o.coordinates) { if (Math.abs(lat) < 35 || v < 1) continue; (grid[lat] ||= []).push(lon, v); }
+    sp.ovation = { url: SWPC + '/json/ovation_aurora_latest.json', observed: utc(o['Observation Time']), forecast: utc(o['Forecast Time']), minAbsLat: 35, grid };
+  }
+  // Keep snapshot blocks for anything the live call missed, so nothing regresses.
+  const base = state.space || {};
+  for (const k of ['mag', 'wind', 'kpObserved', 'kpForecast', 'kpNow', 'alerts', 'scales', 'ovation']) if (!sp[k] && base[k]) { sp[k] = base[k]; sp[k].fromSnapshot = true; }
+  state.space = sp; state.grid = buildOvationGrid(sp.ovation); state.liveSpace = true; state.hasLive = true;
+  return true;
+}
+async function tryLiveWeather(loc) {
+  const u = `https://api.open-meteo.com/v1/forecast?latitude=${loc.lat.toFixed(3)}&longitude=${loc.lon.toFixed(3)}&hourly=cloud_cover,${Object.values(FC_VARS).join(',')}&models=best_match,ecmwf_ifs025&timezone=auto&timeformat=unixtime&past_hours=3&forecast_days=7`;
+  const r = await getJSON(u, LIVE_TIMEOUT, { mode: 'cors' });
+  const fc = { off: 0 };
+  for (const [k, v] of Object.entries(FC_VARS)) fc[k] = (r.hourly[v + '_best_match'] || r.hourly[v] || []).map(x => (x == null ? '' : Math.round(x * (FC_SCALE[k] || 1)))).join(',');
+  if (!r || !r.hourly || !Array.isArray(r.hourly.time)) throw new Error('bad weather');
+  const enc = a => (a || []).map(v => (v == null ? '-' : String.fromCharCode(97 + Math.round(clamp(v, 0, 100) / 5)))).join('');
+  state.hasLive = true;
+  return { key: `${loc.lat.toFixed(3)},${loc.lon.toFixed(3)}`, builtAt: Date.now(), start: r.hourly.time[0] * 1000, tz: r.timezone,
+    rec: { off: 0, a: enc(r.hourly.cloud_cover_best_match || r.hourly.cloud_cover), b: enc(r.hourly.cloud_cover_ecmwf_ifs025) }, fc };
+}
+
+/* ---------- Weather lookup ---------- */
+function cloudAt(ms) {
+  const loc = state.loc; if (!loc) return null;
+  let src = null;
+  if (state.liveWx && state.liveWx.key === `${loc.lat.toFixed(3)},${loc.lon.toFixed(3)}`) src = { start: state.liveWx.start, rec: state.liveWx.rec };
+  else if (state.wx && loc.wxCityId != null && state.wx.cities[loc.wxCityId]) src = { start: state.wx.start, rec: state.wx.cities[loc.wxCityId] };
+  if (!src) return null;
+  const i = Math.floor((ms - src.start) / H) - (src.rec.off || 0);
+  const dec = (s) => { if (!s || i < 0 || i >= s.length) return null; const c = s.charCodeAt(i); return c === 45 ? null : (c - 97) * 5; };
+  const a = dec(src.rec.a), b = dec(src.rec.b);
+  if (a == null && b == null) return null;
+  // The cloudier model always decides. Flag disagreement when the gap is large, or when the two
+  // forecasts fall on different sides of a viewing threshold (40% for Go, 70% for Maybe).
+  const both = a != null && b != null, d = both ? Math.abs(a - b) : 0;
+  const crosses = both && ((a < 40) !== (b < 40) || (a < 70) !== (b < 70)) && d >= 15;
+  const v = both ? Math.max(a, b) : (a ?? b);
+  return { v, a, b, disagree: both && (d >= 40 || crosses) };
+}
+function weatherIssued() {
+  const loc = state.loc;
+  if (state.liveWx && loc && state.liveWx.key === `${loc.lat.toFixed(3)},${loc.lon.toFixed(3)}`) return { t: state.liveWx.builtAt, live: true };
+  return state.wx ? { t: state.wx.builtAt, live: false } : null;
+}
+
+/* ---------- Weather forecast ---------- */
+const FC_VARS = { t: 'temperature_2m', f: 'apparent_temperature', p: 'precipitation_probability', r: 'precipitation', s: 'snowfall',
+  c: 'weather_code', w: 'wind_speed_10m', g: 'wind_gusts_10m', d: 'wind_direction_10m' };
+const FC_SCALE = { r: 10, s: 10, d: 0.1 };
+let units = store.get('aw.units') || 'metric';
+const fmtT = c => (c == null ? '–' : `${Math.round(units === 'imperial' ? c * 9 / 5 + 32 : c)}°`.replace('-', '−'));
+const fmtW = k => (k == null ? '–' : units === 'imperial' ? `${Math.round(k / 1.609)} mph` : `${Math.round(k)} km/h`);
+const fmtWn = k => (k == null ? '–' : String(Math.round(units === 'imperial' ? k / 1.609 : k)));
+const fmtR = mm => (units === 'imperial' ? `${(mm / 25.4).toFixed(mm >= 2.5 ? 1 : 2)} in` : `${mm >= 10 ? Math.round(mm) : mm.toFixed(1)} mm`);
+const fmtS = cm => (units === 'imperial' ? `${(cm / 2.54).toFixed(1)} in` : `${cm >= 10 ? Math.round(cm) : cm.toFixed(1)} cm`);
+const DIR8 = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+const dir8 = d => DIR8[Math.round((((d % 360) + 360) % 360) / 45) % 8];
+const WMO = { 0: ['Clear', 'clear'], 1: ['Mostly clear', 'clear'], 2: ['Partly cloudy', 'partly'], 3: ['Overcast', 'cloud'], 45: ['Fog', 'fog'], 48: ['Freezing fog', 'fog'],
+  51: ['Light drizzle', 'rain'], 53: ['Drizzle', 'rain'], 55: ['Heavy drizzle', 'rain'], 56: ['Freezing drizzle', 'rain'], 57: ['Freezing drizzle', 'rain'],
+  61: ['Light rain', 'rain'], 63: ['Rain', 'rain'], 65: ['Heavy rain', 'rain'], 66: ['Freezing rain', 'rain'], 67: ['Freezing rain', 'rain'],
+  71: ['Light snow', 'snow'], 73: ['Snow', 'snow'], 75: ['Heavy snow', 'snow'], 77: ['Snow grains', 'snow'],
+  80: ['Light showers', 'rain'], 81: ['Showers', 'rain'], 82: ['Heavy showers', 'rain'], 85: ['Snow showers', 'snow'], 86: ['Heavy snow showers', 'snow'],
+  95: ['Thunderstorm', 'storm'], 96: ['Thunderstorm, hail', 'storm'], 99: ['Thunderstorm, hail', 'storm'] };
+const wmo = c => WMO[c] || ['Unknown', 'cloud'];
+function wxIcon(code, night, cls = 'wx-ic') {
+  const k = wmo(code)[1];
+  const cloud = (y = 0) => `<path d="M7 ${18 + y}h10a3.6 3.6 0 0 0 .3-7.2A5.6 5.6 0 0 0 6.6 12.2 3 3 0 0 0 7 ${18 + y}z"/>`;
+  const sun = '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/>';
+  const moon = '<path d="M19 14.6A7.6 7.6 0 1 1 9.4 5a6 6 0 0 0 9.6 9.6z"/>';
+  const small = night ? '<path d="M12.5 4.2A4 4 0 1 0 15 10a3.2 3.2 0 0 1-2.5-5.8z"/>' : '<circle cx="9" cy="8" r="3"/><path d="M9 2.5v1M3.5 8h1M5.1 4.1l.7.7M12.9 4.1l-.7.7"/>';
+  const body = {
+    clear: night ? moon : sun,
+    partly: small + `<path d="M9 20h8.5a3 3 0 0 0 .2-6 4.6 4.6 0 0 0-8.8 1.2A2.4 2.4 0 0 0 9 20z"/>`,
+    cloud: cloud(),
+    fog: '<path d="M4 9h16M6 13h12M4 17h16"/>',
+    rain: cloud(-3) + '<path d="M9 18l-1 3M13 18l-1 3M17 18l-1 3"/>',
+    snow: cloud(-3) + '<path d="M8.5 19v.01M12 20.5v.01M15.5 19v.01M10 22v.01M14 22v.01" stroke-width="2.6"/>',
+    storm: cloud(-3) + '<path d="M13 15l-3 4h3l-2 4"/>'
+  }[k];
+  return `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+}
+const decCache = new WeakMap();
+function decRec(rec) {
+  let d = decCache.get(rec); if (d) return d;
+  d = {}; for (const k of Object.keys(FC_VARS)) d[k] = String(rec[k] || '').split(',').map(x => (x === '' ? null : Number(x)));
+  decCache.set(rec, d); return d;
+}
+function fcSource() {
+  const loc = state.loc; if (!loc) return null;
+  if (state.liveWx && state.liveWx.fc && state.liveWx.key === `${loc.lat.toFixed(3)},${loc.lon.toFixed(3)}`) return { start: state.liveWx.start, rec: state.liveWx.fc, t: state.liveWx.builtAt, live: true };
+  const f = loc.wxCityId != null ? fcFiles.get(loc.wxCityId) : null;
+  if (f && f.rec) return { start: f.start, rec: f.rec, t: f.builtAt, live: false };
+  if (loc.wxCityId != null && !f) loadFc(loc.wxCityId);
+  return null;
+}
+// One small hourly-forecast file per city, fetched on demand and re-rendered when it lands.
+const fcFiles = new Map();
+function loadFc(id) {
+  if (fcFiles.has(id)) return;
+  fcFiles.set(id, { pending: true });
+  getJSON(`${DATA_BASE}/fc/${id}.json`, 15000)
+    .then(v => { fcFiles.set(id, v && v.rec && isNum(v.start) ? v : { failed: true }); })
+    .catch(() => fcFiles.set(id, { failed: true }))
+    .then(() => { if (state.loc && state.loc.wxCityId === id) render(); });
+}
+function wxAt(ms, src = fcSource()) {
+  if (!src) return null;
+  const d = decRec(src.rec), i = Math.floor((ms - src.start) / H) - (src.rec.off || 0);
+  if (i < 0 || i >= d.t.length || d.t[i] == null) return null;
+  const v = (k, sc = 1) => (d[k][i] == null ? null : d[k][i] / sc);
+  return { t: src.start + (i + (src.rec.off || 0)) * H, temp: v('t'), feels: v('f'), pop: v('p'), rain: v('r', 10), snow: v('s', 10), code: v('c'), wind: v('w'), gust: v('g'), dir: d.d[i] == null ? null : d.d[i] * 10 };
+}
+const isNight = (t, loc) => sunMoon(t, loc.lat, loc.lon).sun < -0.833;
+function wxDays(loc) {
+  const src = fcSource(); if (!src) return [];
+  const d = decRec(src.rec), base = src.start + (src.rec.off || 0) * H, nowH = Math.floor(now() / H) * H;
+  const days = [];
+  for (let i = 0; i < d.t.length; i++) {
+    const t = base + i * H; if (t < nowH) continue;
+    const w = wxAt(t, src); if (!w) continue;
+    const key = tDate(t, loc.tz);
+    if (!days.length || days[days.length - 1].key !== key) days.push({ key, t0: t, hours: [] });
+    days[days.length - 1].hours.push(w);
+  }
+  return days.filter((x, i) => x.hours.length >= (i === 0 ? 1 : 20)).slice(0, 7).map(x => {
+    const hs = x.hours, temps = hs.map(h => h.temp);
+    const wet = hs.filter(h => h.code >= 51), dayPop = Math.max(0, ...hs.map(h => h.pop ?? 0));
+    let code;
+    if (wet.length >= 2 || (wet.length && dayPop >= 50)) code = Math.max(...wet.map(h => h.code));
+    else { const cnt = {}; for (const h of hs) if (h.code != null && h.code < 51) cnt[h.code] = (cnt[h.code] || 0) + 1; code = Number(Object.entries(cnt).sort((a, b) => b[1] - a[1])[0]?.[0] ?? 3); }
+    return { ...x, hi: Math.max(...temps), lo: Math.min(...temps), pop: Math.max(0, ...hs.map(h => h.pop ?? 0)),
+      rain: hs.reduce((a, h) => a + (h.rain || 0), 0), snow: hs.reduce((a, h) => a + (h.snow || 0), 0), code, gust: Math.max(0, ...hs.map(h => h.gust ?? 0)) };
+  });
+}
+function dayName(t, i, tz) { return i === 0 ? 'Today' : tDate(t, tz) === tDate(now() + 24 * H, tz) ? 'Tomorrow' : tDay(t, tz); }
+const precipWord = w => (w && (w.temp <= 0.5 || wmo(w.code)[1] === 'snow') ? 'snow' : 'rain');
+function windArrow(dir) { return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="transform:rotate(${Math.round(dir + 180)}deg)"><path d="M12 20V5M6 11l6-6 6 6"/></svg>`; }
+
+let wxDaySel = 0, mapFrame = null, mapPlay = null, wxHourSel = null;
+function renderWeather(loc) {
+  const lk = `${loc.lat},${loc.lon}`;
+  if (renderWeather.lk !== lk) { renderWeather.lk = lk; idlePlay(); wxDaySel = 0; mapFrame = null; mapT = null; }
+  $('unit-btn').textContent = units === 'imperial' ? '°F' : '°C';
+  $('unit-btn').setAttribute('aria-label', `Units: ${units === 'imperial' ? 'Fahrenheit and miles per hour' : 'Celsius and kilometres per hour'}. Tap to switch.`);
+  const src = fcSource(), days = src ? wxDays(loc) : [];
+  const foot = $('wx-foot');
+  if (!days.length) {
+    const pend = state.loading || (state.loc && fcFiles.get(state.loc.wxCityId)?.pending);
+    $('wx-now').innerHTML = `<p class="wx-empty">${pend ? 'Loading the forecast…' : 'No weather forecast for this place right now. Try Refresh, or pick a nearby city.'}</p>`;
+    $('wx-days').innerHTML = ''; $('wx-tl-wrap').innerHTML = ''; $('wxn-h').textContent = 'Forecast';
+    foot.textContent = ''; $('map-cmp').textContent = ''; $('map-time').textContent = pend ? 'Loading…' : 'No map'; $('cloud-map').setAttribute('aria-label', 'Cloud forecast map, no data'); { const cv = $('cloud-map'); cv.getContext('2d').clearRect(0, 0, cv.width, cv.height); } return;
+  }
+  if (wxDaySel >= days.length) wxDaySel = 0;
+  const w = wxAt(now(), src) || days[0].hours[0], night = isNight(w.t, loc);
+  $('wxn-h').textContent = `Forecast for ${tHour(w.t, loc.tz)}`;
+  const next6 = days[0].hours.concat(days[1] ? days[1].hours : []).slice(0, 6).filter(h => h.pop != null);
+  const peak = next6.length ? next6.reduce((a, b) => (b.pop > a.pop ? b : a)) : null;
+  const pop6 = peak ? peak.pop : null, pw = precipWord(peak || w);
+  $('wx-now').innerHTML = `<div class="wx-now-main">${wxIcon(w.code, night)}<div><p class="wx-temp">${esc(fmtT(w.temp))}</p><p class="wx-cond">${esc(wmo(w.code)[0])}</p></div></div>
+    <ul class="wx-stats">
+      <li><span>Feels like</span><b>${esc(fmtT(w.feels))}</b></li>
+      <li><span>Wind</span><b>${esc(w.dir != null ? dir8(w.dir) + ' ' : '')}${esc(fmtWn(w.wind))}</b><small>${esc(units === 'imperial' ? 'mph' : 'km/h')}${w.gust != null ? `, gusts ${esc(fmtWn(w.gust))}` : ''}</small></li>
+      <li><span>Rain/snow chance now</span><b>${w.pop == null ? '–' : Math.round(w.pop) + '%'}</b><small>${pop6 == null ? 'not available' : (w.pop != null && Math.round(pop6) === Math.round(w.pop) ? 'about the same for 6 h' : `up to ${Math.round(pop6)}% in the next 6 h`)}</small></li>
+    </ul>`;
+
+  const gLo = Math.min(...days.map(d => d.lo)), gHi = Math.max(...days.map(d => d.hi)), span = Math.max(1, gHi - gLo);
+  // Night line: the dark hours from this evening to next morning, with cloud and (within NOAA's 3-day range) aurora.
+  const ah = new Map(buildHours().map(h => [Math.floor(h.t / H) * H, h]));
+  const hourOf = t => Number(fmt(loc.tz, { hour: 'numeric', hourCycle: 'h23' }).format(t));
+  const nightLine = i => {
+    const hrs = days[i].hours.filter(h => hourOf(h.t) >= 12).concat(days[i + 1] ? days[i + 1].hours.filter(h => hourOf(h.t) < 12) : []);
+    const dk = hrs.filter(h => sunMoon(h.t + 30 * 60e3, loc.lat, loc.lon).sun < -12);
+    if (!dk.length) return 'No full darkness';
+    const cl = dk.map(h => cloudAt(h.t)).filter(Boolean).map(c => Math.round(c.v));
+    const srt = cl.slice().sort((a, b) => a - b), med = srt.length ? srt[Math.floor(srt.length / 2)] : null;
+    const cTxt = med == null ? 'cloud unknown' : srt[0] <= med - 30 ? `${med}% cloud most hours, clearest hour ${srt[0]}%` : `about ${med}% cloud`;
+    const av = dk.map(h => ah.get(h.t)).filter(x => x && x.aur);
+    const aurUp = av.some(x => x.aur.lvl >= 2 && x.limit === 'cloud');
+    const aTxt = !av.length ? 'no aurora forecast yet' : av.some(x => x.v === 'go') ? 'good aurora chance' : av.some(x => x.v === 'look') ? 'aurora possible' : aurUp ? 'aurora active but clouded out' : 'aurora unlikely';
+    return `Night: ${cTxt} · ${aTxt}`;
+  };
+  $('wx-days').innerHTML = days.map((d, i) => {
+    const pct = v => (((v - gLo) / span) * 100).toFixed(1);
+    const amt = d.snow >= 0.5 || (d.snow >= 0.1 && wmo(d.code)[1] === 'snow') ? `, about ${fmtS(d.snow)} of snow` : d.rain >= 0.5 ? `, about ${fmtR(d.rain)} of ${wmo(d.code)[1] === 'snow' ? 'snow, measured as melted water' : d.hi <= 1 ? 'rain or melted snow' : 'rain'}` : '';
+    const label = `${dayName(d.t0, i, loc.tz)}: ${wmo(d.code)[0]}, low ${fmtT(d.lo)}, high ${fmtT(d.hi)}, ${nightLine(i)}, ${Math.round(d.pop)}% chance of ${precipWord({ temp: d.hi, code: d.code })}${amt}`;
+    return `<button type="button" class="wx-day" data-day="${i}" aria-pressed="${i === wxDaySel}" aria-label="${esc(label)}">
+      <span><span class="d-name">${esc(dayName(d.t0, i, loc.tz))}</span><span class="d-word">${esc(wmo(d.code)[0])}</span></span>
+      ${wxIcon(d.code, false)}<span class="d-pop">${Math.round(d.pop)}%</span>
+      <span class="lo">${esc(fmtT(d.lo))}</span><span class="bar"><i style="left:${pct(d.lo)}%;right:${(100 - pct(d.hi)).toFixed(1)}%"></i></span><span class="hi">${esc(fmtT(d.hi))}</span>
+      <span class="d-night">${esc(nightLine(i))}</span></button>`;
+  }).join('');
+
+  // Hourly table for the chosen day
+  const day = days[wxDaySel], hs = day.hours;
+  const fr = frameSel(loc, day);
+  const inFr = h => (fr != null && h.t >= fr && h.t < fr + 3 * H);
+  if (wxHourSel == null || !inFr({ t: wxHourSel })) wxHourSel = fr;
+  const sel = h => h.t === wxHourSel;
+  const cls = h => (sel(h) ? 'is-sel' : inFr(h) ? 'in-frame' : '') + `" data-wcol="${h.t}`;
+  const head = hs.map(h => `<th scope="col" class="${cls(h)}"><button type="button" data-t="${h.t}" aria-pressed="${sel(h)}" aria-label="Show ${esc(tHour(h.t, loc.tz))} on the cloud map">${esc(h.t === Math.floor(now() / H) * H ? 'Now' : tHour(h.t, loc.tz))}</button></th>`).join('');
+  const row = f => hs.map(h => `<td class="${cls(h)}">${f(h)}</td>`).join('');
+  $('wx-tl-wrap').innerHTML = `<table class="tl wx-tl"><caption class="sr">Hourly weather, ${esc(dayName(day.t0, wxDaySel, loc.tz))}, ${esc(loc.label)} local time</caption>
+    <thead><tr><th scope="row">Time</th>${head}</tr></thead><tbody>
+    <tr><th scope="row">Sky</th>${row(h => `${wxIcon(h.code, isNight(h.t, loc))}<span class="sr">${esc(wmo(h.code)[0])}</span>`)}</tr>
+    <tr><th scope="row">Cloud</th>${row(h => { const c = cloudAt(h.t); return c ? (c.disagree ? `<span class="num">${Math.min(c.a, c.b)}–${Math.max(c.a, c.b)}%</span><small class="warn-t">plan for ${Math.round(c.v)}%</small>` : `<span class="num">${Math.round(c.v)}%</span>`) : '–'; })}</tr>
+    <tr><th scope="row">Temp</th>${row(h => `<span class="h-temp">${esc(fmtT(h.temp))}</span><small>feels ${esc(fmtT(h.feels))}</small>`)}</tr>
+    <tr><th scope="row">${'Rain/snow<br>chance'}</th>${row(h => `<span class="h-pop">${h.pop == null ? '–' : Math.round(h.pop) + '%'}</span>`)}</tr>
+    <tr><th scope="row">Amount</th>${row(h => (h.snow || 0) >= 0.1 ? `<span class="num">${esc(fmtS(h.snow))}</span><small>snow</small>` : (h.rain || 0) >= 0.1 ? `<span class="num">${esc(fmtR(h.rain))}</span>` : '<span class="cell-word">–</span>')}</tr>
+    <tr><th scope="row">Wind</th>${row(h => `<span class="h-wind">${h.dir != null ? windArrow(h.dir) : ''}${esc(fmtWn(h.wind))}</span><small>${h.dir != null ? esc(dir8(h.dir)) + ' · ' : ''}${esc(units === 'imperial' ? 'mph' : 'km/h')}</small>`)}</tr>
+    </tbody></table>`;
+
+  const old = now() - src.t > 30 * H;
+  foot.className = 'wx-foot' + (old ? ' old' : '');
+  foot.textContent = `${src.live ? 'Live forecast' : 'Forecast'} from Open-Meteo, published ${ago(src.t)}${old ? ' (old, try Refresh)' : ''}. Times are ${loc.label.split(',')[0]} local time.${loc.wxNote ? ` ${loc.wxNote}.` : ''}`;
+  renderMap(loc, day);
+}
+// Which 3-hour map frame is selected: kept if it's in the chosen day, otherwise now (today) or the frame nearest 23:00 local.
+function frameSel(loc, day) {
+  const cm = state.cloudmap;
+  const frames = cm ? cm.frames.map((_, i) => cm.start + i * cm.step) : [];
+  const inDay = frames.filter(t => tDate(t, loc.tz) === day.key);
+  if (!inDay.length) return null;
+  if (mapFrame != null) return mapFrame; // the map keeps its own time; the day list only sets it when tapped
+  if (wxDaySel === 0) { const n = now(); mapFrame = inDay.filter(t => t <= n).pop() ?? inDay[0]; }
+  else mapFrame = inDay.reduce((b, t) => { const hr = Number(fmt(loc.tz, { hour: 'numeric', hourCycle: 'h23' }).format(t)); const db = Math.abs(hr - 23); return db < b.d ? { t, d: db } : b; }, { t: inDay[0], d: 99 }).t;
+  return mapFrame;
+}
+
+/* ---------- Cloud map ---------- */
+let landRings = null, mapLoading = null;
+function loadMapData(force) {
+  if (mapLoading && !force) return mapLoading;
+  mapLoading = Promise.allSettled([getJSON(`${DATA_BASE}/cloudmap.json`, 20000), landRings ? null : getJSON(`${DATA_BASE}/land.json`, 20000)]).then(([c, l]) => {
+    if (c.status === 'fulfilled' && c.value && Array.isArray(c.value.frames)) state.cloudmap = c.value;
+    if (!landRings && l.status === 'fulfilled' && l.value && Array.isArray(l.value.rings)) {
+      landRings = l.value.rings.map(q => {
+        const pts = new Float32Array(q.length); let x = 0, y = 0;
+        for (let i = 0; i < q.length; i += 2) { x = i ? x + q[i] : q[i]; y = i ? y + q[i + 1] : q[i + 1]; pts[i] = x / 100; pts[i + 1] = y / 100; }
+        let a = 999, b = -999, c2 = 999, d = -999;
+        for (let i = 0; i < pts.length; i += 2) { a = Math.min(a, pts[i]); b = Math.max(b, pts[i]); c2 = Math.min(c2, pts[i + 1]); d = Math.max(d, pts[i + 1]); }
+        return { pts, box: [a, b, c2, d] };
+      });
+    }
+    if (!$('weather-view').hidden && state.loc) renderWeather(state.loc);
+  });
+  return mapLoading;
+}
+const wrap180 = x => ((((x + 180) % 360) + 360) % 360) - 180;
+// Value of the forecast cell containing a point (nearest grid point), for drawing the map at its true resolution.
+function cloudCell(fi, lat, lon) {
+  const cm = state.cloudmap, f = cm.frames[fi], L = cm.lats, gap = (cm.dlat || 2.5) * 1.05;
+  let r = -1, bd = 99;
+  for (let k = 0; k < L.length; k++) { const d = Math.abs(L[k] - lat); if (d < bd) { bd = d; r = k; } }
+  if (r < 0 || bd > gap / 2 + 0.01) return null;
+  const c = ((Math.round((wrap180(lon) - cm.lon0) / cm.dlon) % cm.ncol) + cm.ncol) % cm.ncol;
+  const ch = f.charCodeAt(r * cm.ncol + c);
+  return ch === 45 || isNaN(ch) ? null : (ch - 97) * 5;
+}
+// Bilinear sample of the cloud grid; rows only blend within their own latitude band, missing stays missing.
+function cloudGrid(fi, lat, lon) {
+  const cm = state.cloudmap, f = cm.frames[fi], L = cm.lats, gap = (cm.dlat || 2.5) * 1.05;
+  let r = -1;
+  for (let k = 0; k < L.length - 1; k++) if (L[k] >= lat && lat >= L[k + 1] && L[k] - L[k + 1] < gap) { r = k; break; }
+  if (r < 0) return null;
+  const fy = (L[r] - lat) / (L[r] - L[r + 1]);
+  const x = (wrap180(lon) - cm.lon0) / cm.dlon, c0 = Math.floor(x), fx = x - c0;
+  const cA = ((c0 % cm.ncol) + cm.ncol) % cm.ncol, cB = (cA + 1) % cm.ncol;
+  const g = (rr, cc) => { const ch = f.charCodeAt(rr * cm.ncol + cc); return ch === 45 || isNaN(ch) ? null : (ch - 97) * 5; };
+  const v = [g(r, cA), g(r, cB), g(r + 1, cA), g(r + 1, cB)];
+  if (v.some(q => q == null)) return null;
+  return v[0] * (1 - fx) * (1 - fy) + v[1] * fx * (1 - fy) + v[2] * (1 - fx) * fy + v[3] * fx * fy;
+}
+let mapT = null; // fractional frame index currently shown
+function renderMap(loc, day) {
+  const cv = $('cloud-map'), cm = state.cloudmap;
+  if (!cm || !landRings) {
+    if (!mapLoading) loadMapData();
+    $('map-time').textContent = 'Loading map…'; $('map-cmp').textContent = ''; cv.setAttribute('aria-label', 'Cloud forecast map, loading');
+    $('map-note').textContent = '';
+    return;
+  }
+  const covered = cloudGrid(0, loc.lat, loc.lon) != null;
+  $('map-note').textContent = covered
+    ? `A forecast every 3 hours, from points about ${Math.round(cm.dlon * 111 * Math.cos(rad(loc.lat)))} × ${Math.round((cm.dlat || 2.5) * 111)} km apart here, so small gaps won’t show. Published ${ago(cm.builtAt)}.`
+    : `Cloud map unavailable for ${loc.label.split(',')[0]}. Use the hourly cloud row above.`;
+  const frames = cm.frames.map((_, i) => cm.start + i * cm.step);
+  const fr = day ? frameSel(loc, day) : null;
+  const inDay = day ? frames.filter(t => tDate(t, loc.tz) === day.key) : [];
+  // Scrubber spans every frame; day labels sit at local midnights.
+  const sc = $('map-scrub'); sc.max = String(frames.length - 1);
+  const span = (frames.length - 1) * cm.step, ticks = [];
+  for (let i = 0; i < frames.length; i++) { const t = frames[i], k = tDate(t, loc.tz); if (!ticks.length || ticks[ticks.length - 1].k !== k) ticks.push({ k, t }); }
+  $('scrub-days').innerHTML = ticks.map((d, i) => { const pos = ((d.t - cm.start) / span) * 100; return pos > 92 ? '' : `<span style="left:${pos.toFixed(2)}%">${esc(d.k === tDate(now(), loc.tz) ? 'Today' : (i === 0 && pos < 1 && ticks[1] && ((ticks[1].t - cm.start) / span) * 100 < 8) ? '' : tDay(d.t, loc.tz))}</span>`; }).join('');
+  const fi = fr != null ? frames.indexOf(fr) : -1;
+  if (fi < 0) { $('map-time').textContent = 'No map for this day'; $('map-cmp').textContent = ''; cv.setAttribute('aria-label', 'Cloud forecast map: no data for this day'); sc.disabled = true; sc.setAttribute('aria-valuetext', 'No map for this day'); $('map-play').disabled = true; document.querySelectorAll('#map-frames button').forEach(b => { b.disabled = true; }); const g = cv.getContext('2d'); g.clearRect(0, 0, cv.width, cv.height); return; }
+  if (!mapPlay) mapT = fi;
+  drawMapAt(mapT);
+}
+// Draws the map at a fractional frame index and updates the label and scrubber.
+function drawMapAt(tf) {
+  const loc = state.loc, cm = state.cloudmap, cv = $('cloud-map'); if (!loc || !cm || !landRings) return;
+  tf = clamp(tf, 0, cm.frames.length - 1); mapT = tf;
+  const fr = Math.round(tf), th = cm.start + fr * cm.step;
+  const here = cloudCell(fr, loc.lat, loc.lon); // the outlined block's value, so the number matches what's drawn
+  const dIdx = wxDays(loc).findIndex(d => d.key === tDate(th, loc.tz));
+  const dn = dIdx >= 0 ? dayName(th, dIdx, loc.tz) : tDay(th, loc.tz);
+  const pt = cloudAt(th);
+  const town = loc.label.split(',')[0], diff = here != null && pt && Math.abs(here - pt.v) > 30;
+  $('map-time').innerHTML = `<strong>${esc(dn)} ${esc(tShort(th, loc.tz))}</strong>`;
+  const cmp = here != null ? `Regional map ${Math.round(here)}%${pt ? ` · ${town} forecast ${Math.round(pt.v)}%` : ''}` : '';
+  // Clearest and cloudiest direction within ~250 km, from the same grid blocks the map draws
+  const dirs = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'].map((name, j) => {
+    const ang = j * Math.PI / 4, vals = [];
+    for (const km of [150, 250, 350]) { const v = cloudCell(fr, loc.lat + Math.cos(ang) * km / 111, loc.lon + Math.sin(ang) * km / (111 * Math.max(0.2, Math.cos(rad(loc.lat))))); if (v != null) vals.push(v); }
+    return vals.length ? { name, v: vals.reduce((a, b) => a + b, 0) / vals.length } : null;
+  }).filter(Boolean);
+  let dirTxt = '';
+  if (dirs.length >= 4) {
+    const lo = dirs.reduce((a, b) => (b.v < a.v ? b : a)), hi = dirs.reduce((a, b) => (b.v > a.v ? b : a));
+    dirTxt = hi.v - lo.v < 20 ? (Math.round(lo.v / 5) === Math.round(hi.v / 5) ? `About ${Math.round(lo.v / 5) * 5}% cloud in all ${dirs.length} directions checked.` : `${Math.round(lo.v / 5) * 5}–${Math.round(hi.v / 5) * 5}% cloud across the ${dirs.length} directions checked.`) : `Clearest toward the ${lo.name} (about ${Math.round(lo.v / 5) * 5}%), cloudiest to the ${hi.name} (about ${Math.round(hi.v / 5) * 5}%).`;
+  }
+  $('map-cmp').innerHTML = cmp ? `${esc(cmp)}${dirTxt ? `<small>${esc(dirTxt)}</small>` : ''}${diff ? '<small>The regional map shows cloud over a wider area. The viewing advice uses the town forecast.</small>' : ''}` : '';
+  const sc = $('map-scrub'); sc.value = String(fr); sc.disabled = false; $('map-play').disabled = false; document.querySelectorAll('#map-frames button').forEach(b => { b.disabled = false; });
+  sc.setAttribute('aria-valuetext', `${dn} ${tHour(th, loc.tz)}${cmp ? `. ${cmp}${diff ? '. Viewing advice uses the town forecast' : ''}` : ''}${dirTxt ? `. ${dirTxt}` : ''}`);
+  cv.setAttribute('aria-label', `Cloud forecast map around ${loc.label} for ${dn} ${tHour(th, loc.tz)}.${here != null ? ` The regional map estimates ${Math.round(here)}% cloud near ${loc.label.split(',')[0]}.` : ''}`);
+  drawCloudMap(cv, loc, tf);
+}
+function cloudBlend(tf, lat, lon) {
+  const a = Math.floor(tf), f = tf - a, A = cloudGrid(a, lat, lon);
+  if (f < 1e-3 || a + 1 >= state.cloudmap.frames.length) return A;
+  const B = cloudGrid(a + 1, lat, lon);
+  return A == null ? B : B == null ? A : A + (B - A) * f;
+}
+// Static layers (sea + land, coastlines + towns + pin) and per-frame cloud rasters are cached per place and size.
+const mapCache = { key: null, base: null, over: null, rasters: new Map(), cw: 0, ch: 0, off: null };
+const MAP_HALF_LAT = 9, MAP_S = 2, RM = window.matchMedia('(prefers-reduced-motion: reduce)');
+function mapLayers(cv, loc) {
+  const W = cv.clientWidth, Hh = cv.clientHeight, dpr = Math.min(2, window.devicePixelRatio || 1);
+  const key = `${loc.lat},${loc.lon},${W},${Hh},${dpr},${state.cloudmap.builtAt}`;
+  if (mapCache.key === key) return mapCache;
+  const lat0 = clamp(loc.lat, -80, 80), lon0 = loc.lon, k = (Hh / 2) / MAP_HALF_LAT, cl = Math.max(0.25, Math.cos(rad(lat0)));
+  const X = (lon, off) => W / 2 + (lon - lon0 + off) * cl * k, Y = lat => Hh / 2 - (lat - lat0) * k;
+  const halfLon = (W / 2) / (cl * k), halfLat = (Hh / 2) / k;
+  const mk = () => { const c = document.createElement('canvas'); c.width = Math.round(W * dpr); c.height = Math.round(Hh * dpr); const g = c.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); return [c, g]; };
+  const ringPaths = [];
+  for (const r of landRings) {
+    const [a, b, c, d] = r.box;
+    if (d < lat0 - halfLat || c > lat0 + halfLat) continue;
+    for (const off of [-360, 0, 360]) {
+      if (b - lon0 + off < -halfLon || a - lon0 + off > halfLon) continue;
+      const p = new Path2D(), pts = r.pts;
+      p.moveTo(X(pts[0], off), Y(pts[1]));
+      for (let i = 2; i < pts.length; i += 2) p.lineTo(X(pts[i], off), Y(pts[i + 1]));
+      p.closePath(); ringPaths.push(p);
+    }
+  }
+  const [base, bg] = mk();
+  bg.fillStyle = '#081320'; bg.fillRect(0, 0, W, Hh);
+  bg.fillStyle = '#22364a'; for (const p of ringPaths) bg.fill(p);
+  const [over, og] = mk();
+  og.strokeStyle = 'rgba(120, 190, 255, .85)'; og.lineWidth = 1.2; og.lineJoin = 'round';
+  for (const p of ringPaths) og.stroke(p);
+  og.font = '600 11px "Atkinson Hyperlegible Next", system-ui, sans-serif'; og.textBaseline = 'middle';
+  const placed = [[W / 2, Hh / 2], [W / 2 + 40, Hh / 2], [W / 2 - 40, Hh / 2]];
+  const near = state.cities.map(c => ({ c, x: W / 2 + wrap180(c.lon - lon0) * cl * k, y: Y(c.lat) }))
+    .filter(o => o.x > 8 && o.x + 8 + og.measureText(o.c.name).width < W - 4 && o.y > 44 && o.y < Hh - 10).sort((a, b) => Math.hypot(a.x - W / 2, a.y - Hh / 2) - Math.hypot(b.x - W / 2, b.y - Hh / 2));
+  for (const o of near) {
+    if (placed.length > 7 || Math.hypot(o.x - W / 2, o.y - Hh / 2) < 70 || placed.some(([x, y]) => Math.hypot(x - o.x, y - o.y) < 52)) continue;
+    const tw = og.measureText(o.c.name).width, left = o.x < W / 2, tx = left ? o.x - 5 - tw : o.x + 5;
+    if (tx < 4 || tx + tw > W - 4) continue;
+    placed.push([o.x, o.y]);
+    og.fillStyle = '#eef4f8'; og.beginPath(); og.arc(o.x, o.y, 2, 0, 7); og.fill();
+    og.lineWidth = 3; og.strokeStyle = 'rgba(5,10,18,.9)'; og.strokeText(o.c.name, tx, o.y); og.fillText(o.c.name, tx, o.y);
+  }
+  { const nm = loc.label.split(',')[0]; og.font = '700 12px "Atkinson Hyperlegible Next", system-ui, sans-serif'; const tw = og.measureText(nm).width, tx = W / 2 + tw + 18 < W ? W / 2 + 11 : W / 2 - 11 - tw;
+    og.lineWidth = 3.5; og.strokeStyle = 'rgba(5,10,18,.9)'; og.strokeText(nm, tx, Hh / 2 - 14); og.fillStyle = '#74e8bb'; og.fillText(nm, tx, Hh / 2 - 14); }
+  { const cm = state.cloudmap, L = cm.lats; let r = 0, bd = 99; L.forEach((la, i) => { const d = Math.abs(la - loc.lat); if (d < bd) { bd = d; r = i; } });
+    const dl = cm.dlat || 2.5, cx = Math.round((wrap180(loc.lon) - cm.lon0) / cm.dlon) * cm.dlon + cm.lon0, cy = L[r];
+    const x0 = W / 2 + wrap180(cx - cm.dlon / 2 - lon0) * cl * k, x1 = W / 2 + wrap180(cx + cm.dlon / 2 - lon0) * cl * k, y0 = Y(cy + dl / 2), y1 = Y(cy - dl / 2);
+    og.lineWidth = 4.5; og.strokeStyle = 'rgba(3,10,16,.85)'; og.strokeRect(x0, y0, x1 - x0, y1 - y0);
+    og.setLineDash([5, 3]); og.lineWidth = 2.5; og.strokeStyle = '#74e8bb'; og.strokeRect(x0, y0, x1 - x0, y1 - y0); og.setLineDash([]); }
+  og.beginPath(); og.arc(W / 2, Hh / 2, 8, 0, 7); og.fillStyle = 'rgba(116,232,187,.28)'; og.fill();
+  og.beginPath(); og.arc(W / 2, Hh / 2, 5, 0, 7); og.fillStyle = '#74e8bb'; og.fill(); og.lineWidth = 2.5; og.strokeStyle = '#ffffff'; og.stroke();
+  const cw = Math.ceil(W / MAP_S), ch = Math.ceil(Hh / MAP_S);
+  const off = mapCache.off || document.createElement('canvas'); off.width = cw; off.height = ch;
+  Object.assign(mapCache, { key, base, over, rasters: new Map(), cw, ch, off, W, Hh, dpr, lat0, lon0, k, cl });
+  return mapCache;
+}
+function mapRaster(fi) {
+  const m = mapCache; let r = m.rasters.get(fi); if (r) return r;
+  r = new Float32Array(m.cw * m.ch);
+  for (let y = 0; y < m.ch; y++) {
+    const lat = m.lat0 - ((y + 0.5) * MAP_S - m.Hh / 2) / m.k;
+    for (let x = 0; x < m.cw; x++) {
+      const lon = m.lon0 + ((x + 0.5) * MAP_S - m.W / 2) / (m.cl * m.k);
+      const v = Math.abs(lat) > 90 ? null : cloudCell(fi, lat, lon);
+      r[y * m.cw + x] = v == null ? NaN : v;
+    }
+  }
+  m.rasters.set(fi, r); return r;
+}
+function drawCloudMap(cv, loc, tf) {
+  const W = cv.clientWidth, Hh = cv.clientHeight; if (!W || !Hh) return;
+  const m = mapLayers(cv, loc);
+  if (cv.width !== m.base.width || cv.height !== m.base.height) { cv.width = m.base.width; cv.height = m.base.height; }
+  const g = cv.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0);
+  g.drawImage(m.base, 0, 0);
+  const n = state.cloudmap.frames.length, a = clamp(Math.floor(tf), 0, n - 1), b = Math.min(n - 1, a + 1), f = tf - a;
+  const A = mapRaster(a), B = f > 1e-3 ? mapRaster(b) : A;
+  const og = m.off.getContext('2d'), img = og.createImageData(m.cw, m.ch), px = img.data;
+  for (let i = 0; i < A.length; i++) {
+    const va = A[i], vb = B[i], o = i * 4;
+    const v = va + (vb - va) * f; // NaN if either frame is missing
+    if (Number.isNaN(v)) { const x = i % m.cw, y = (i / m.cw) | 0, hatch = ((x + y) % 6) < 2; px[o] = 120; px[o + 1] = 134; px[o + 2] = 150; px[o + 3] = hatch ? 170 : 70; continue; }
+    // Strong contrast: under ~15% stays clear, over ~90% is solid white.
+    const q = clamp((v - 15) / 75, 0, 1), al = q * q * (3 - 2 * q);
+    px[o] = 236; px[o + 1] = 242; px[o + 2] = 248; px[o + 3] = Math.round(al * 205);
+  }
+  og.putImageData(img, 0, 0);
+  g.imageSmoothingEnabled = false;
+  g.drawImage(m.off, 0, 0, m.cw, m.ch, 0, 0, cv.width, cv.height);
+  g.drawImage(m.over, 0, 0);
+}
+function setMapFrame(t) {
+  mapFrame = t; const loc = state.loc; if (!loc) return;
+  renderWeather(loc);
+}
+function idlePlay() {
+  if (mapPlay) cancelAnimationFrame(mapPlay); mapPlay = null;
+  $('map-play').setAttribute('aria-pressed', 'false'); $('map-play').setAttribute('aria-label', 'Play the next 7 days');
+  $('map-play').innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>';
+}
+function stopPlay(force) {
+  if (!mapPlay && !force) return; idlePlay();
+  // Settle on the nearest whole frame so the chips and table match what's shown.
+  const cm = state.cloudmap;
+  if (cm && mapT != null && state.loc) setMapFrame(cm.start + Math.round(mapT) * cm.step);
+}
+// Smooth playback: 3 forecast hours every 0.45 s, tweened between frames.
+function startPlay() {
+  const cm = state.cloudmap; if (!cm || !state.loc) return;
+  const btn = $('map-play');
+  btn.setAttribute('aria-pressed', 'true'); btn.setAttribute('aria-label', 'Pause');
+  btn.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>';
+  const n = cm.frames.length, first = Math.max(0, Math.floor((now() - cm.start) / cm.step));
+  if (mapT == null || mapT >= n - 1.01) mapT = first;
+  let last = performance.now(), shownFrame = Math.round(mapT);
+  const tick = ts => {
+    if (RM.matches) { if (ts - last < 1000) { mapPlay = requestAnimationFrame(tick); return; } mapT = Math.floor(mapT) + 1; } else mapT += (ts - last) / 1000;
+    last = ts;
+    if (mapT >= n - 1) { mapT = n - 1; drawMapAt(mapT); stopPlay(true); return; }
+    const whole = Math.floor(mapT);
+    if (whole !== shownFrame) {
+      shownFrame = whole;
+      const t = cm.start + whole * cm.step, loc = state.loc;
+      mapFrame = t;
+      // The day list and table catch up when playback stops, so nothing moves under the user meanwhile.
+    }
+    drawMapAt(mapT);
+    mapPlay = requestAnimationFrame(tick);
+  };
+  mapPlay = requestAnimationFrame(tick);
+}
+
+/* ---------- Freshness ---------- */
+function freshness(kind, t) {
+  if (!isNum(t)) return { cls: 'missing', word: 'Missing' };
+  const age = now() - t, live = state.liveSpace && kind !== 'weather' ? true : (kind === 'weather' && weatherIssued()?.live);
+  const limits = { wind: [20 * 60e3, 2 * H], ovation: [60 * 60e3, 3 * H], kp: [3 * H, 9 * H], weather: [6 * H, 30 * H], alerts: [2 * H, 24 * H] }[kind] || [H, 6 * H];
+  if (age <= limits[0]) return { cls: live ? 'live' : 'snap', word: live ? 'Live' : 'Snapshot', usable: true, fresh: true };
+  if (age <= limits[1]) return { cls: 'stale', word: 'Stale', usable: true, fresh: false };
+  return { cls: 'stale', word: 'Old', usable: kind === 'weather' || kind === 'kp', fresh: false, old: true };
+}
+
+/* ---------- The forecast engine ---------- */
+function kpRowAt(ms) {
+  const rows = state.space?.kpForecast?.rows; if (!rows) return null;
+  for (const r of rows) if (ms >= r.t && ms < r.t + 3 * H) return r;
+  return null;
+}
+function buildHours() {
+  const loc = state.loc; if (!loc) return [];
+  const t0 = now(), first = Math.floor(t0 / H) * H, mAbs = Math.abs(isNum(loc.mlat) ? loc.mlat : magLat(loc.lat, loc.lon));
+  const ovUsable = state.grid && state.space?.ovation && (t0 - state.space.ovation.observed) <= 3 * H;
+  const ovFresh = ovUsable && (t0 - state.space.ovation.observed) <= 60 * 60e3;
+  const sw = state.space ? solarWind(state.space) : null;
+  const swFresh = sw && isNum(sw.magT) && t0 - sw.magT <= 30 * 60e3;
+  const bzBoost = swFresh && isNum(sw.bz30) && sw.bz30 <= -10;
+  // Persistence blend: near-term hours lean on NOAA's real-time Kp estimate, fading to the forecast by hour 4.
+  const kpRows = state.space?.kpNow?.rows;
+  const rt = kpRows && kpRows.length && (t0 - kpRows[kpRows.length - 1].t) <= 3 * H ? kpRows[kpRows.length - 1] : null;
+  const W = [0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2, 0.1];
+  // Don't talk a storm down: skip downward blending when NOAA has active warnings or the solar wind looks disturbed.
+  const stormSignal = (sw && (sw.shock || (isNum(sw.bz30) && sw.bz30 <= -5 && t0 - sw.magT <= 2 * H))) ||
+    parseAlerts(state.space?.alerts?.rows, t0).some(a => a.kind === 'warning' || a.kind === 'alert');
+  const hours = [];
+  for (let i = 0; i < 72; i++) {
+    const ts = i === 0 ? t0 : first + i * H;
+    const mid = i === 0 ? t0 : ts + 30 * 60e3;
+    const sm = sunMoon(mid, loc.lat, loc.lon);
+    const dk = darkness(sm.sun);
+    const cl = cloudAt(i === 0 ? t0 : ts);
+    let aur = null;
+    if (i === 0 && ovUsable) { aur = ovationReach(state.grid, loc.lat, loc.lon); aur.stale = !ovFresh; }
+    if (!aur) {
+      const r = kpRowAt(ts);
+      if (r) {
+        let kp = r.kp, blended = false;
+        const diff = r.kp - (rt ? rt.kp : r.kp);
+        if (rt && i < W.length && Math.abs(diff) >= 1.5 && !(diff > 0 && stormSignal)) { kp = W[i] * rt.kp + (1 - W[i]) * r.kp; blended = true; }
+        aur = kpReach(kp, mAbs); aur.row = { ...r, kp, forecastKp: r.kp }; aur.blended = blended; aur.longRange = ts - t0 > 24 * H;
+      }
+    }
+    if (aur && bzBoost && (i === 1 || i === 2) && aur.lvl < 3) { aur = { ...aur, lvl: aur.lvl + 1, boosted: true }; }
+    let moonDim = false;
+    if (aur && sm.moonFrac > 0.5 && sm.moon > 10 && (aur.where === 'horizon' || aur.lvl === 1) && aur.lvl > 0) { aur = { ...aur, lvl: aur.lvl - 1 }; moonDim = true; }
+    const h = { i, t: ts, sun: sm.sun, moon: sm.moon, moonFrac: sm.moonFrac, dark: dk, cloud: cl, aur, moonDim };
+    Object.assign(h, decide(h));
+    hours.push(h);
+  }
+  return hours;
+}
+function decide(h) {
+  if (!h.cloud) return { v: 'nodata', limit: 'weather', score: -1 };
+  if (!h.aur) return { v: 'nodata', limit: 'aurora', score: -1 };
+  const c = h.cloud.v, d = h.dark.lvl, a = h.aur.lvl;
+  const score = (x) => x * 100 + a * 10 + (100 - c) / 10 + d;
+  if (d === 0) return { v: 'wait', limit: 'light', score: score(0) - 50 };
+  if (d < 2 && a === 0) return { v: 'wait', limit: 'light', score: score(0) - 30 };
+  if (a === 0) return { v: 'wait', limit: 'activity', score: score(0) };
+  if (c >= 85) return { v: 'wait', limit: 'cloud', score: score(0) };
+  if (a === 3 && c < 40 && d === 2 && !h.cloud.disagree && !h.aur.stale) return { v: 'go', limit: null, score: score(2) };
+  if (d < 2) return { v: 'wait', limit: 'light', score: score(0) - 20 }; // twilight: only bright aurora shows, never the plan
+  if (a >= 2 && c < 70) return { v: 'look', limit: null, score: score(1) + (a === 3 ? 5 : 0) };
+  if (c >= 70) return { v: 'wait', limit: 'cloud', score: score(0) };
+  return { v: 'wait', limit: 'activity', score: score(0) };
+}
+
+/* ---------- Words ---------- */
+const VERDICT = { go: 'Go outside', look: 'Worth a quick look', wait: 'Keep waiting', nodata: 'Not enough data' };
+const SHORT = { go: 'Go', look: 'Maybe', wait: 'Wait', nodata: 'No data' };
+function poleWord(lat) { return lat >= 0 ? 'north' : 'south'; }
+function cloudPhrase(c) { return c < 15 ? 'clear skies' : c < 40 ? 'mostly clear skies' : c < 70 ? 'partly cloudy skies' : c < 85 ? 'mostly cloudy skies' : 'overcast skies'; }
+function lookDir(a, lat) {
+  if (!a || a.lvl === 0) return null;
+  if (a.where === 'overhead') return 'overhead';
+  const north = a.near ? a.near.north : (a.where === 'horizon-eq' ? lat < 0 : lat >= 0);
+  return north ? 'north' : 'south';
+}
+function aurPhrase(a, lat) {
+  if (!a) return 'aurora data is missing';
+  const dir = lookDir(a, lat);
+  if (a.lvl === 3) return dir === 'overhead' ? 'aurora is strong overhead' : `aurora is strong in the ${dir}ern sky`;
+  if (a.lvl === 2) return dir === 'overhead' ? 'aurora is possible overhead' : `aurora is possible low in the ${dir}ern sky`;
+  if (a.lvl === 1) return 'activity looks weak this far from the pole';
+  return `activity isn’t expected to reach this far ${poleWord(lat) === 'north' ? 'south' : 'north'}`;
+}
+// Aurora claim with its source: fresh NOAA model → present tense; old model → what it indicated, with its time; Kp forecast → "suggests".
+function aurSource(a, tz) {
+  if (!a) return '';
+  if (a.basis === 'ovation') return a.stale && state.space && state.space.ovation ? ` (NOAA model, ${tTime(state.space.ovation.forecast, tz)})` : '';
+  return ' (Kp forecast)';
+}
+function aurClaim(a, lat, tz) {
+  if (!a) return 'aurora data is missing';
+  const dir = lookDir(a, lat), far = poleWord(lat) === 'north' ? 'south' : 'north';
+  const where = dir === 'overhead' ? 'overhead' : dir === 'north' || dir === 'south' ? (a.lvl === 2 ? `low in the ${dir}ern sky` : `in the ${dir}ern sky`) : '';
+  if (a.basis === 'ovation' && !a.stale) return aurPhrase(a, lat);
+  if (a.basis === 'ovation') {
+    const t = state.space && state.space.ovation ? tTime(state.space.ovation.forecast, tz) : 'earlier';
+    const d = a.lvl === 3 ? `strong aurora ${where}` : a.lvl === 2 ? `possible aurora ${where}` : a.lvl === 1 ? 'only weak activity this far from the pole' : `no aurora reaching this far ${far}`;
+    return `NOAA’s ${t} model indicated ${d.trim()}`;
+  }
+  const d = a.lvl === 3 ? `aurora could be strong ${where}` : a.lvl === 2 ? `aurora is possible ${where}` : a.lvl === 1 ? 'activity will be weak this far from the pole' : `aurora is unlikely to reach this far ${far}`;
+  return `the Kp forecast suggests ${d.trim()}`;
+}
+function darkPhrase(h, hours, tz) {
+  if (h.dark.lvl === 2) return 'it’s dark';
+  const next = hours.find(x => x.t > h.t && x.dark.lvl === 2);
+  if (h.dark.lvl === 1) return next ? `it’s twilight until about ${tTime(next.t, tz)}, so only bright aurora would show` : 'it’s twilight, so only bright aurora would show';
+  return next ? `it’s too bright until about ${tTime(next.t, tz)}` : 'it doesn’t get dark enough here in the next three days';
+}
+const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+function reason(h, hours, loc) {
+  const tz = loc.tz;
+  if (h.v === 'nodata') {
+    if (h.limit === 'weather') return loc.wxCityId == null && !state.liveWx
+      ? 'No cloud forecast for this spot. Search for the nearest city to use its forecast.'
+      : 'The cloud forecast is missing for this hour.';
+    return 'NOAA’s aurora model and Kp forecast are both missing or out of date.';
+  }
+  const c = Math.round(h.cloud.v);
+  const cp = h.cloud.disagree ? `uncertain skies (${Math.min(h.cloud.a, h.cloud.b)}–${Math.max(h.cloud.a, h.cloud.b)}% cloud, models disagree)` : `${cloudPhrase(c)} (${c}% cloud)`;
+  const ap0 = aurPhrase(h.aur, loc.lat), dp = darkPhrase(h, hours, tz);
+  // An old model reading is reported as what it showed, not as a current condition.
+  const ap = aurClaim(h.aur, loc.lat, tz);
+  if (h.v === 'go' || h.v === 'look') return `${cap(dp)} with ${cp}, and ${ap}.`;
+  if (h.limit === 'light') {
+    const nd = hours.find(x => x.t > h.t && x.dark.lvl === 2 && x.v !== 'nodata');
+    if (!nd) return `${cap(dp)}.`;
+    const c2 = Math.round(nd.cloud.v);
+    return `${cap(dp)}. At ${tTime(nd.t, tz)}, when it gets dark, ${aurClaim(nd.aur, loc.lat, tz)}. ${cap(cloudPhrase(c2))} (${c2}% cloud) are forecast.`;
+  }
+  if (h.limit === 'cloud' && h.cloud.disagree) return `${cap(dp.replace(/, so.*$/, ''))} and ${ap}. Cloud forecasts disagree (${Math.min(h.cloud.a, h.cloud.b)}% and ${Math.max(h.cloud.a, h.cloud.b)}%), so wait for a clearer forecast.`;
+  if (h.limit === 'cloud') return `${cap(dp.replace(/, so.*$/, ''))} and ${ap}, but ${cp} will likely block the view.`;
+  return `${cap(dp)} with ${cp}, but ${ap}.`;
+}
+function bestWindow(hours, from, to) {
+  const span = hours.filter(h => h.i >= from && h.i < to);
+  const cands = span.filter(h => h.v === 'go' || h.v === 'look');
+  if (!cands.length) return null;
+  const top = cands.reduce((a, b) => (b.score > a.score ? b : a));
+  let s = top.i, e = top.i;
+  const good = x => x && (x.v === top.v || (top.v === 'look' && x.v === 'go'));
+  while (good(hours[s - 1]) && s - 1 >= from) s--;
+  while (good(hours[e + 1]) && e + 1 < to) e++;
+  const run = hours.slice(s, e + 1);
+  return { start: hours[s].t, end: (e + 1 < hours.length ? hours[e + 1].t : hours[e].t + H), v: top.v, run, top };
+}
+function tonightRange(hours) {
+  // From now until the end of the next fully dark night (the current one if it's fully dark now).
+  const fd = hours.findIndex(h => h.dark.lvl === 2);
+  if (fd === -1) return [0, 0];
+  let end = Math.min(hours.length, fd + 24);
+  for (let i = fd + 1; i < end; i++) if (hours[i].dark.lvl < 2) { end = i; break; }
+  return [0, end];
+}
+function nightWord(hours, tz) {
+  const hr = Number(fmt(tz, { hour: 'numeric', hourCycle: 'h23' }).format(now()));
+  return hours[0] && hours[0].dark.lvl === 2 && hr < 12 ? 'before dawn' : 'tonight';
+}
+function limitingSummary(hours, from, to, lat) {
+  const span = hours.filter(h => h.i >= from && h.i < to && h.v !== 'nodata');
+  if (!span.length) return 'There isn’t enough data to judge tonight.';
+  if (span.every(h => h.dark.lvl === 0)) return 'It doesn’t get dark enough in this period.';
+  const darkHrs = span.filter(h => h.dark.lvl >= 1);
+  if (darkHrs.every(h => h.cloud.v >= 70)) return 'Cloud cover is forecast at 70% or more during the dark hours.';
+  if (darkHrs.every(h => h.aur.lvl <= 1)) return `Forecast activity stays too low to reach this far ${lat >= 0 ? 'south' : 'north'}.`;
+  return 'No promising viewing hours in this period.';
+}
+
+/* ---------- Icons ---------- */
+function icon(v, cls = 'v-icon') {
+  const p = {
+    go: '<circle cx="24" cy="24" r="20" fill="currentColor"/><path d="M15 25l6 6 12-14" fill="none" stroke="var(--bg)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>',
+    look: '<circle cx="24" cy="24" r="19" fill="none" stroke="currentColor" stroke-width="3.5"/><path d="M10 24c4-6 9-9 14-9s10 3 14 9c-4 6-9 9-14 9s-10-3-14-9z" fill="currentColor"/><circle cx="24" cy="24" r="4" fill="var(--bg)"/>',
+    wait: '<circle cx="24" cy="24" r="19" fill="none" stroke="currentColor" stroke-width="3.5"/><path d="M24 13v12l7 5" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/>',
+    nodata: '<circle cx="24" cy="24" r="19" fill="none" stroke="currentColor" stroke-width="3.5" stroke-dasharray="6 5"/><path d="M19 19a5 5 0 1 1 7 4.6c-1.3.6-2 1.6-2 3V28" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/><circle cx="24" cy="34" r="2.3" fill="currentColor"/>'
+  }[v];
+  return `<svg class="${cls}" viewBox="0 0 48 48" aria-hidden="true">${p}</svg>`;
+}
+const I = {
+  warn: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3 2 21h20L12 3z"/><path d="M12 10v5M12 18v.5"/></svg>',
+  info: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg>',
+  clock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>'
+};
+
+/* ---------- Rendering ---------- */
+function renderPlace() {
+  const loc = state.loc; if (!loc) return;
+  $('place-name').textContent = loc.label;
+  const t = now();
+  $('place-clock').textContent = tTime(t, loc.tz);
+  $('place-tz').textContent = `local time · ${tOffset(t, loc.tz)}`;
+  const tag = $('snap-tag');
+  if (loc.wxNote) { tag.hidden = false; tag.innerHTML = I.info.replace('<svg', '<svg width="16" height="16"') + `<span>${esc(loc.wxNote)}</span>`; }
+  else tag.hidden = true;
+}
+let lastVerdictText = '', pendingAnnounce = '';
+function render() {
+  // Remember the focused control so periodic refreshes don't drop keyboard users back to the page.
+  const ae = document.activeElement, keep = ae && ae !== document.body && ae.closest ? (() => {
+    const host = ae.closest('[id]'); if (!host || ae.id) return null;
+    const attr = ['data-t', 'data-i', 'data-day', 'data-step', 'data-city'].find(a => ae.hasAttribute(a));
+    return attr ? `#${host.id} [${attr}="${ae.getAttribute(attr)}"]` : null;
+  })() : null;
+  try { renderInner(); } finally {
+    if (keep && !document.contains(ae)) { const el = document.querySelector(keep); if (el) el.focus({ preventScroll: true }); }
+  }
+}
+function renderInner() {
+  try {
+    renderPlace();
+    if (state.loading && !state.space && !state.wx) return;
+    const loc = state.loc, hours = buildHours(), h0 = hours[0];
+    renderSimple(loc, hours, h0);
+    if (!$('weather-view').hidden) renderWeather(loc);
+    renderVerdict(loc, hours, h0);
+    renderWindow(loc, hours);
+    renderTimeline(loc, hours);
+    renderReadings(loc);
+    renderSources(loc);
+  } catch (e) {
+    console.error(e);
+    $('v-reason').textContent = 'Something went wrong while reading the data. Try Refresh. If it keeps happening, the data files may be damaged.';
+    $('v-reason').classList.remove('skel');
+  }
+}
+function renderVerdict(loc, hours, h0) {
+  const box = $('verdict');
+  box.className = `verdict v-${h0.v}`;
+  box.setAttribute('aria-busy', 'false');
+  $('v-icon-slot').innerHTML = `<span class="v-icon-wrap">${icon(h0.v)}</span>`;
+  const w = $('v-word'), r = $('v-reason');
+  w.classList.remove('skel'); r.classList.remove('skel');
+  w.textContent = VERDICT[h0.v];
+  r.textContent = reason(h0, hours, loc);
+  if (h0.v !== 'go' && h0.v !== 'look') {
+    const [tf2, tt2] = tonightRange(hours), lw = bestWindow(hours, tf2, tt2) || bestWindow(hours, tt2, hours.length);
+    if (lw) {
+      const dq = windowDoubts(lw, hours);
+      const wtxt = `${lw.run.some(x => x.v === 'go') ? 'Best viewing window' : 'Possible window'}: ${dayLabel(lw.start, loc.tz)} ${tRange(lw.start, lw.end, loc.tz)}${dq.length ? `, ${dq.join(', ')}` : ''}.`;
+      r.textContent = h0.limit === 'light' ? `${cap(darkPhrase(h0, hours, loc.tz))}. ${wtxt}` : `${r.textContent} ${wtxt}`;
+    }
+  }
+
+  // Confidence notes
+  const chips = [];
+  const t0 = now();
+  if (h0.aur && h0.aur.basis === 'kp' && h0.v !== 'nodata') chips.push(['warn', 'Aurora from forecast, not live data']);
+  if (h0.aur && h0.aur.basis === 'ovation' && h0.aur.stale) chips.push(['warn', `Aurora model reading ${ago(state.space.ovation.observed)}`]);
+  if (h0.cloud && h0.cloud.disagree) chips.push(['warn', `Cloud forecasts disagree (${Math.min(h0.cloud.a, h0.cloud.b)}% and ${Math.max(h0.cloud.a, h0.cloud.b)}%)`]);
+  const wi = weatherIssued();
+  if (wi && t0 - wi.t > 12 * H) chips.push(['warn', `Cloud forecast issued ${ago(wi.t)}`]);
+  if (loc.wxNote) chips.push(['warn', 'Weather from a nearby city']);
+  if (h0.aur?.boosted) chips.push(['', 'Southward Bz may strengthen activity']);
+  const low = chips.some(c => c[0] === 'warn');
+  if (low && h0.v !== 'nodata') box.classList.add('v-low');
+
+  // Sky context: how long it stays dark, the Moon, and what the solar wind is about to deliver
+  const sky = [];
+  if (h0.dark.lvl === 2) { const e = hours.find(x => x.i > 0 && x.dark.lvl < 2); sky.push(e ? `Dark until ${tTime(e.t, loc.tz)}` : 'Dark all night'); }
+  else { const d = hours.find(x => x.i > 0 && x.dark.lvl === 2); if (d) sky.push(`Dark from ${tTime(d.t, loc.tz)}`); }
+  sky.push(h0.moon > 0 ? `Moon up, ${Math.round(h0.moonFrac * 100)}% lit${h0.moonDim ? '; moonlight may hide faint aurora' : ''}` : 'Moon down');
+  const swv = state.space ? solarWind(state.space) : null;
+  if (swv && swv.bzNow && isNum(swv.magT) && t0 - swv.magT <= 30 * 60e3 && swv.leadMin) {
+    const bz = swv.bzNow.v;
+    sky.push(bz <= -5 ? `Southward Bz (${bz.toFixed(0)} nT) reaches Earth in ~${swv.leadMin} min` : bz >= 1 ? `Solar wind quiet for the next ~${swv.leadMin} min` : `Bz near zero; next ~${swv.leadMin} min look steady`);
+  }
+  $('sky-line').innerHTML = sky.map(t => `<span>${esc(t)}</span>`).join('');
+  $('v-chips').innerHTML = chips.map(([k, t]) => `<span class="chip ${k}">${k === 'warn' ? I.warn : I.info}${esc(t)}</span>`).join('');
+
+  // Three answers
+  const mAbs = Math.abs(isNum(loc.mlat) ? loc.mlat : magLat(loc.lat, loc.lon));
+  const kpOver = Math.max(0, (66.5 - mAbs) / 2), kpHor = Math.max(0, (62.5 - mAbs) / 2);
+  const darkHours = hours.filter(x => x.aur && x.aur.row && x.dark.lvl === 2);
+  const peak = darkHours.length ? Math.max(...darkHours.map(x => x.aur.row.kp)) : null;
+  const pole = loc.lat >= 0 ? 'northern' : 'southern';
+  let vis, visSub;
+  if (mAbs > 75) { vis = `Yes, often in the ${loc.lat >= 0 ? 'southern' : 'northern'} sky`; visSub = 'You’re poleward of the main aurora band here.'; }
+  else if (kpOver <= 1) { vis = 'Yes, overhead even on quiet nights'; visSub = ''; }
+  else if (kpHor < 1) { vis = `Yes, low in the ${pole} sky even on quiet nights`; visSub = `Kp ${Math.ceil(kpOver)}+ brings it overhead.`; }
+  else if (kpHor <= 9) { vis = `Typically needs Kp ${Math.ceil(kpHor)}+ for the ${pole} horizon`; visSub = (kpOver <= 9 ? `Kp ${Math.ceil(kpOver)}+ usually brings it overhead. ` : 'Overhead only in extreme storms. ') + 'These thresholds are estimates: when activity is just below them, a long exposure may still pick up faint aurora low on the horizon.'; }
+  else { vis = 'Very rarely from here'; visSub = 'Only extreme storms reach this far.'; }
+  if (peak != null) visSub = `${visSub} Forecast peak in dark hours: Kp ${Math.round(peak)}.`.trim();
+  $('a-visible').innerHTML = `${esc(/[.!?]$/.test(vis) ? vis : vis + '.')}<small>${esc(visSub)}</small>`;
+
+  const [tf, tt] = tonightRange(hours);
+  let next = bestWindow(hours, tf, tt);
+  if (!next) next = bestWindow(hours, tt, hours.length);
+  const focus = (h0.v === 'go' || h0.v === 'look') ? h0 : (next ? next.top : null);
+  const dir = focus ? lookDir(focus.aur, loc.lat) : null;
+  let whereTxt, whereSub;
+  if (!dir) { whereTxt = 'No viewing hours in the forecast'; whereSub = h0.aur && h0.aur.lvl >= 2 && h0.limit === 'cloud' ? 'NOAA’s model shows activity that could reach here, but cloud is in the way.' : ''; }
+  else {
+    whereTxt = dir === 'overhead' ? 'Look straight up' : `Look low in the ${dir}ern sky`;
+    if (focus !== h0) whereTxt = dir === 'overhead' ? 'Look straight up during the viewing window' : `Look low in the ${dir}ern sky during the viewing window`;
+    whereSub = strengthText(focus.aur);
+    whereSub += ' Let your eyes adjust for 15 minutes away from lights.';
+  }
+  $('a-now').innerHTML = `${esc(whereTxt)}${whereSub ? `<small>${esc(whereSub)}</small>` : ''}`;
+
+  let nextTxt, nextSub;
+  if (next) {
+    nextTxt = next.start <= hours[0].t ? `Now until ${tTime(next.end, loc.tz)}` : `${dayLabel(next.start, loc.tz)} ${tRange(next.start, next.end, loc.tz)}`;
+    const ends = windowEnd(next, hours);
+    nextSub = [next.start > hours[0].t ? (next.run.some(x => x.v === 'go') ? 'Worth going outside then.' : 'Worth a quick look then.') : '', ends ? `Ends as ${ends}.` : '', next.start - now() > 24 * H ? 'More than a day out, so low confidence.' : ''].filter(Boolean).join(' ');
+  } else { nextTxt = 'Nothing promising in the forecast'; const lastAur = hours.filter(x => x.aur).pop(); nextSub = lastAur ? `Forecasts reach ${when(lastAur.t + H, loc.tz)}.` : ''; }
+  $('a-next').innerHTML = `${esc(nextTxt)}${nextSub ? `<small>${esc(nextSub)}</small>` : ''}`;
+
+  // Data line
+  const sp = state.space;
+  const bits = [];
+  if (state.hasLive) bits.push('Live data');
+  else if (sp?.builtAt) bits.push(`Data snapshot from ${ago(sp.builtAt)}`);
+  if (h0.aur?.basis === 'ovation' && sp?.ovation) bits.push(`aurora model ${ago(sp.ovation.observed)}`);
+  if (wi) bits.push(`cloud forecast issued ${ago(wi.t)}`);
+  if (state.loadError) bits.push(`couldn’t load ${state.loadError.join(', ')}`);
+  $('data-line').innerHTML = `${esc(cap(bits.join(' · ')))}. <a href="#src-h">Sources and freshness</a>`;
+
+  const announce = !$('pro-view').hidden ? `${VERDICT[h0.v]}. ${r.textContent}` : `${SIMPLE_WORD[h0.v]}. ${$('s-reason').textContent} ${$('s-best').textContent || (['Right now', 'Go now', 'Worth a look now'].includes($('plan-h').textContent) ? '' : $('plan-h').textContent + '.')}`.trim();
+  if (!$('weather-view').hidden) { pendingAnnounce = ''; $('announcer').textContent = ''; lastVerdictText = ''; return; }
+  if (announce !== lastVerdictText) {
+    const first = !lastVerdictText; lastVerdictText = announce;
+    if (!first || pendingAnnounce) $('announcer').textContent = pendingAnnounce ? `${pendingAnnounce} ${announce}` : announce;
+    for (const el of [w, r]) { el.classList.remove('swap'); void el.offsetWidth; el.classList.add('swap'); }
+  } else {
+    if (pendingAnnounce) $('announcer').textContent = `${pendingAnnounce} ${announce}`;
+  }
+  pendingAnnounce = '';
+  [...$('v-chips').children].forEach((c, i) => c.style.setProperty('--i', i));
+  [...$('answers').children].forEach((c, i) => c.style.setProperty('--i', i));
+  const sw = state.space ? solarWind(state.space) : null;
+  Sky.set('main', Sky.paramsFor(h0, loc.lat, sw));
+}
+function windowEnd(win, hours) {
+  const after = hours.find(h => h.t >= win.end);
+  if (!after) return null;
+  if (after.dark.lvl === 0 || (after.dark.lvl < Math.min(...win.run.map(h => h.dark.lvl)))) return after.dark.lvl === 1 ? 'twilight begins' : 'it gets light';
+  if (after.cloud && after.cloud.v >= 70) return 'clouds build';
+  if (after.aur && after.aur.lvl < win.top.aur.lvl) {
+    // A drop from NOAA's live model to the Kp forecast is a change of source, not a measured trend.
+    if (after.aur.basis !== win.top.aur.basis) return `the Kp forecast suggests aurora is less likely to be visible from ${tShort(after.t, state.loc.tz)}`;
+    return 'activity fades';
+  }
+  if (after.cloud && after.cloud.v > Math.max(...win.run.map(h => h.cloud.v)) + 10) return `cloud rises to about ${Math.round(after.cloud.v)}%`;
+  if (after.cloud && after.cloud.disagree) return `cloud forecasts disagree after that (${Math.min(after.cloud.a, after.cloud.b)}% and ${Math.max(after.cloud.a, after.cloud.b)}%)`;
+  if (after.v === 'look' && win.run.some(h => h.v === 'go')) return 'conditions drop from Go to Maybe';
+  return null;
+}
+function windowDetail(win, lat) {
+  const clouds = win.run.map(h => h.cloud.v), kps = win.run.map(h => h.aur?.row?.kp).filter(isNum);
+  const cMin = Math.round(Math.min(...clouds)), cMax = Math.round(Math.max(...clouds));
+  const hrs = Math.round((win.end - Math.max(win.start, now())) / H * 2) / 2;
+  const dir = lookDir(win.top.aur, lat);
+  const parts = [hrs >= 1 ? `About ${hrs} h` : 'Under an hour'];
+  if (dir) parts.push(dir === 'overhead' ? 'look up' : `look ${dir}`);
+  parts.push(cMin === cMax ? `${cMin}% cloud` : `${cMin}–${cMax}% cloud`);
+  const dis = win.run.find(h => h.cloud.disagree); if (dis) parts.push(`cloud forecasts differ at ${tShort(dis.t, state.loc.tz)}: ${Math.min(dis.cloud.a, dis.cloud.b)}% and ${Math.max(dis.cloud.a, dis.cloud.b)}%`);
+  if (kps.length) { const a = Math.min(...kps), b = Math.max(...kps); parts.push(a === b ? `Kp ${kpStr(a)}` : `Kp ${kpStr(a)}–${kpStr(b)}`); }
+  return parts.join(' · ');
+}
+function renderWindow(loc, hours) {
+  const [tf, tt] = tonightRange(hours);
+  const win = bestWindow(hours, tf, tt);
+  const body = $('window-body');
+  const wsig = loc.label + (win ? `${win.v}${win.start}${win.end}${windowDetail(win, loc.lat)}` : `none${tt}${limitingSummary(hours, tf, tt, loc.lat)}`);
+  const firstTime = renderWindow.sig !== wsig; renderWindow.sig = wsig;
+  if (!firstTime && body.firstElementChild) return;
+  if (tt === 0) { body.innerHTML = `<p class="note">It doesn’t get dark enough here in the next day. Aurora needs at least deep twilight.</p>`; return; }
+  if (!win) {
+    const later = bestWindow(hours, tt, hours.length);
+    body.innerHTML = `<div class="window">${icon('wait')}<div><div class="window-time">Nothing ${esc(nightWord(hours, loc.tz))}</div><div class="window-detail">${esc(limitingSummary(hours, tf, tt, loc.lat))}${later ? ` Next: ${esc(dayLabel(later.start, loc.tz))} ${esc(tRange(later.start, later.end, loc.tz))}.` : ''}</div></div></div>`;
+    $('window-body').querySelector('.v-icon').classList.add('call-wait');
+    return;
+  }
+  body.innerHTML = `<div class="window">${icon(win.v)}<div>
+    <div class="window-time num">${win.start <= hours[0].t ? `Now until ${esc(tShort(win.end, loc.tz))}` : `${esc(dayLabel(win.start, loc.tz))} ${esc(tRange(win.start, win.end, loc.tz))}`}</div>
+    <div class="window-detail"><strong>${esc(VERDICT[win.v])}</strong> · ${esc(windowDetail(win, loc.lat))}</div></div></div>
+    ${(() => { const bits = []; if (win.top.i !== 0 && win.top.t !== win.start) bits.push(`Best around ${tTime(win.top.t, loc.tz)}.`); const e = windowEnd(win, hours); if (e) bits.push(`Ends as ${e}.`); return bits.length ? `<p class="note">${esc(bits.join(' '))}</p>` : ''; })()}`;
+  body.querySelector('.v-icon').classList.add('call-' + win.v);
+}
+function renderTimeline(loc, hours) {
+  const tz = loc.tz, list = hours.slice(0, 12);
+  const [tf, tt] = tonightRange(hours);
+  const win = bestWindow(hours, tf, tt);
+  const inBest = h => win && h.t >= win.start && h.t < win.end;
+  if (selHour >= list.length) selHour = 0;
+  const cls = h => [h.i === 0 ? 'is-now' : '', inBest(h) ? 'in-best' : '', h.i === selHour ? 'is-sel' : ''].join(' ').trim() + `" data-col="${h.i}" style="--c:${h.i}`;
+  let prevDay = tDate(now(), tz);
+  const head = list.map(h => {
+    const d = tDate(h.t, tz); let sub = '';
+    if (h.i === 0) sub = 'Now'; else if (d !== prevDay) sub = tDay(h.t, tz);
+    if (inBest(h) && h.t === win.start) sub = sub ? sub + ' · Window' : 'Window';
+    prevDay = d;
+    return `<th scope="col" class="${cls(h)}"><button type="button" data-i="${h.i}" aria-pressed="${h.i === selHour}" aria-label="Show the sky at ${esc(h.i === 0 ? 'Now' : `${dayLabel(h.t, tz)} ${tHour(h.t, tz)}`)}${inBest(h) && h.t === win.start ? ', viewing window starts' : ''}">${h.i === 0 ? esc(tTime(h.t, tz)) : esc(tHour(h.t, tz))}${sub ? `<small>${esc(sub)}</small>` : '<small>&nbsp;</small>'}</button></th>`;
+  }).join('');
+  const darkRow = list.map(h => `<td class="${cls(h)}"><span class="dark-glyph" aria-hidden="true">${h.dark.glyph}</span><span class="cell-word">${esc(h.dark.word)}</span></td>`).join('');
+  const cloudRow = list.map(h => {
+    if (!h.cloud) return `<td class="${cls(h)}"><span class="cell-word">No data</span></td>`;
+    const v = Math.round(h.cloud.v);
+    return `<td class="${cls(h)}"><span class="cloud-bar" aria-hidden="true"><i style="height:${v}%"></i></span>${h.cloud.disagree ? `<span class="num">${Math.min(h.cloud.a, h.cloud.b)}–${Math.max(h.cloud.a, h.cloud.b)}%</span><span class="cell-word warn-t">models disagree</span>` : `<span class="num">${v}%</span>`}</td>`;
+  }).join('');
+  const aurRow = list.map(h => {
+    if (!h.aur) return `<td class="${cls(h)}"><span class="cell-word">No data</span></td>`;
+    const l = h.aur.lvl;
+    const pips = `<span class="pips" aria-hidden="true">${[1, 2, 3].map(n => `<i class="${n <= l ? 'on' : ''}" style="--p:${n}"></i>`).join('')}</span>`;
+    const d = lookDir(h.aur, loc.lat);
+    const where = h.dark.lvl === 0 ? 'Too light' : h.dark.lvl === 1 && l > 0 ? 'Twilight: too bright' : !d ? '' : l === 1 ? 'Camera only' : d === 'overhead' ? 'Overhead' : `${d === 'north' ? 'N' : 'S'} horizon`;
+    const kp = h.aur.row ? `Kp ${kpStr(h.aur.row.kp)}` : 'Model';
+    const kpSr = h.aur.row ? (h.aur.blended ? ' (forecast adjusted toward the real-time estimate)' : ' (NOAA forecast)') : ' (NOAA OVATION model)';
+    const lw = `<span class="cell-word">${esc(LEVEL_WORD[l])}</span>`, ww = where ? `<span class="cell-word">${esc(where)}</span>` : '';
+    return `<td class="${cls(h)}">${pips}${h.dark.lvl < 2 ? ww + lw : lw + ww}<span class="cell-word num">${esc(kp)}<span class="sr">${esc(kpSr)}</span></span></td>`;
+  }).join('');
+  const callRow = list.map(h => `<td class="${cls(h)}">${icon(h.v, 'call-glyph call-' + h.v)}<span class="cell-word">${esc(SHORT[h.v])}</span></td>`).join('');
+  const sig = list.map(h => h.v + (h.aur ? h.aur.lvl : 'x') + (h.cloud ? Math.round(h.cloud.v) : 'x')).join() + loc.label;
+  const animate = sig !== renderTimeline.sig; renderTimeline.sig = sig;
+  $('tl-wrap').innerHTML = `<table class="tl${animate ? ' anim' : ''}"><caption class="sr">Hourly outlook for ${esc(loc.label)} in ${esc(tz)} time</caption>
+    <thead><tr><th scope="row">Time</th>${head}</tr></thead>
+    <tbody>
+      <tr><th scope="row">Call</th>${callRow}</tr>
+      <tr><th scope="row">Darkness</th>${darkRow}</tr>
+      <tr><th scope="row">Cloud</th>${cloudRow}</tr>
+      <tr><th scope="row">Temp</th>${list.map(h => { const x = wxAt(h.t); return `<td class="${cls(h)}">${x ? `<span class="num">${esc(fmtT(x.temp))}</span><span class="cell-word">feels ${esc(fmtT(x.feels))}</span>` : '<span class="cell-word">–</span>'}</td>`; }).join('')}</tr>
+      <tr><th scope="row">Wind</th>${list.map(h => { const x = wxAt(h.t); return `<td class="${cls(h)}">${x ? `<span class="num">${esc(fmtWn(x.wind))}</span><span class="cell-word">${x.dir != null ? esc(dir8(x.dir)) + ' · ' : ''}${esc(units === 'imperial' ? 'mph' : 'km/h')}</span>` : '<span class="cell-word">–</span>'}</td>`; }).join('')}</tr>
+      <tr><th scope="row">Aurora</th>${aurRow}</tr>
+    </tbody></table>`;
+  timelineHours = list; timelineLoc = loc;
+  showHour(selHour, true);
+}
+
+/* ---------- Simple view ---------- */
+const SIMPLE_WORD = { go: 'Go outside', look: 'Worth a quick look', wait: 'Keep waiting', nodata: 'Can’t tell yet' };
+function simpleSky(c) { return c == null ? 'Unknown' : c < 20 ? 'Clear' : c < 50 ? 'Some clouds' : c < 80 ? 'Mostly cloudy' : 'Cloudy'; }
+function simpleHourText(h) {
+  if (h.v === 'nodata') return 'forecast missing for this hour';
+  if (h.dark.lvl === 0) return `Light: too light to see aurora, ${h.cloud.disagree ? `${Math.min(h.cloud.a, h.cloud.b)}–${Math.max(h.cloud.a, h.cloud.b)}` : Math.round(h.cloud.v)}% cloud`;
+  const dark = h.dark.lvl === 1 ? 'twilight' : 'fully dark';
+  const cl = h.cloud.disagree ? `${Math.min(h.cloud.a, h.cloud.b)}–${Math.max(h.cloud.a, h.cloud.b)}% cloud (planning for ${Math.round(h.cloud.v)}%)` : `${Math.round(h.cloud.v)}% cloud`;
+  const hidden = h.cloud.v >= 70 && h.aur.lvl >= 2;
+  const aur = (hidden ? `${h.aur.lvl >= 3 ? 'strong' : 'possible'} aurora above the clouds, hidden from view` : h.aur.lvl >= 3 ? 'strong aurora' : h.aur.lvl === 2 ? 'aurora possible' : 'aurora unlikely') + (h.aur.basis === 'ovation' && h.aur.stale ? ' (older reading)' : '');
+  const hw = HOUR_WORD(h);
+  return `${hw}: ${hw === 'Twilight' ? '' : `${dark}, `}${cl}, ${aur}`;
+}
+function simpleReason(h, hours, loc) {
+  const tz = loc.tz, c = h.cloud ? Math.round(h.cloud.v) : null;
+  if (h.v === 'nodata') return h.limit === 'weather' ? 'The cloud forecast is missing for this place right now.' : 'The aurora forecast is missing right now.';
+  if (h.v === 'go') return `Fully dark, about ${c}% cloud and strong aurora expected.`;
+  if (h.v === 'look') return h.cloud.disagree ? `Aurora possible. Cloud forecasts disagree (${Math.min(h.cloud.a, h.cloud.b)}% or ${c}%), so plan for ${c}%.` : `Aurora is possible. About ${c}% cloud cover is forecast.`;
+  if (h.limit === 'light') { const d = hours.find(x => x.t > h.t && x.dark.lvl === 2); return d ? `Too light now. Fully dark from ${tDate(d.t, tz) === tDate(h.t, tz) ? tShort(d.t, tz) : when(d.t, tz)}.` : 'It doesn’t get fully dark in the next 3 days.'; }
+  if (h.limit === 'cloud') return h.cloud.disagree ? `Cloud forecasts disagree (${Math.min(h.cloud.a, h.cloud.b)}% and ${c}%). Planning for ${c}%, the sky is likely hidden.` : `${c >= 90 ? 'Overcast skies' : 'Heavy cloud'} (about ${c}%) will likely hide the aurora.`;
+  return kpNeedText(hours, loc) || `Aurora activity is forecast to stay too low to reach ${loc.label.split(',')[0]}.`;
+}
+// For places away from the aurora zone, the one number that decides it.
+function kpNeedText(hours, loc) {
+  const mAbs = Math.abs(isNum(loc.mlat) ? loc.mlat : magLat(loc.lat, loc.lon)), need = Math.ceil(Math.max(0, (62.5 - mAbs) / 2));
+  const rows = hours.filter(x => x.aur && x.aur.row && x.dark.lvl === 2);
+  if (need < 2 || need > 9 || !rows.length) return null;
+  const pk = Math.max(...rows.map(x => x.aur.row.kp)), end = rows[rows.length - 1].t + H;
+  if (pk >= need) return null;
+  return `Aurora is unlikely in ${loc.label.split(',')[0]} through ${tDay(end, loc.tz)}. It needs a strong storm (Kp ${need} or more on NOAA’s 0–9 scale); the forecast peaks near Kp ${Math.round(pk)} after dark.`;
+}
+const HOUR_WORD = h => h.v === 'go' ? 'Go' : h.v === 'look' ? 'Maybe' : h.v === 'nodata' ? 'No data' : h.dark.lvl === 0 ? 'Light' : h.dark.lvl === 1 ? 'Twilight' : h.cloud && h.cloud.v >= 70 ? 'Cloudy' : 'Weak';
+// Compact clock: "2 PM" / "14:00"; ranges drop a repeated AM/PM: "2–3 PM".
+function tShort(ms, tz) { return fmt(tz, { hour: 'numeric', minute: '2-digit' }).format(ms).replace(/:00(?=\s?[AaPp]\.?[Mm])/, '').replace(/^0(\d)/, '$1'); }
+function tRange(a, b, tz) { const A = tShort(a, tz), B = tShort(b, tz), m = A.match(/\s?([AaPp]\.?[Mm]\.?)$/); return m && B.endsWith(m[1]) ? `${A.slice(0, -m[0].length)}–${B}` : `${A}–${B}`; }
+function when(ms, tz) { return `${dayLabel(ms, tz)} ${tShort(ms, tz)}`; }
+const POINTS = ['north', 'north-northeast', 'northeast', 'east-northeast', 'east', 'east-southeast', 'southeast', 'south-southeast', 'south', 'south-southwest', 'southwest', 'west-southwest', 'west', 'west-northwest', 'northwest', 'north-northwest'];
+const POINTS_SHORT = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
+function bearingTo(lat1, lon1, lat2, lon2) {
+  const p1 = rad(lat1), p2 = rad(lat2), dl = rad(lon2 - lon1);
+  return (deg(Math.atan2(Math.sin(dl) * Math.cos(p2), Math.cos(p1) * Math.sin(p2) - Math.sin(p1) * Math.cos(p2) * Math.cos(dl))) + 360) % 360;
+}
+// Direction toward the auroral oval (the geomagnetic pole, or the opposite pole when the aurora sits equatorward) and how high it appears.
+function lookGuide(h, loc) {
+  const dir = h && h.aur ? lookDir(h.aur, loc.lat) : null;
+  const towardNorth = dir === 'south' ? false : dir === 'north' ? true : loc.lat >= 0;
+  const bearing = towardNorth ? bearingTo(loc.lat, loc.lon, 80.8, -72.7) : bearingTo(loc.lat, loc.lon, -80.8, 107.3);
+  let elev = null;
+  if (dir && dir !== 'overhead') {
+    let km;
+    if (h.aur.near) km = h.aur.near.dl * 111;
+    else { const kp = h.aur.row ? h.aur.row.kp : 3; const mAbs = Math.abs(isNum(loc.mlat) ? loc.mlat : magLat(loc.lat, loc.lon)); km = Math.max(1, (66.5 - 2 * kp) - mAbs + 1.5) * 111; }
+    elev = Math.max(2, deg(Math.atan2(105 - km * km / (2 * 6371), km)));
+  }
+  const idx = Math.round(bearing / 22.5) % 16;
+  return { dir, bearing, elev, word: POINTS[idx], short: POINTS_SHORT[idx] };
+}
+function windowDoubts(win, hours, short) {
+  const q = [];
+  if (!win) return q;
+  if (win.run.some(x => x.aur && x.aur.stale)) q.push('based on older aurora data');
+  const tz = state.loc ? state.loc.tz : 'UTC', top = win.top;
+  if (top && top.cloud && top.cloud.disagree) q.push(short ? 'cloud forecasts disagree' : `cloud forecasts disagree at ${tShort(top.t, tz)} (${Math.min(top.cloud.a, top.cloud.b)}% and ${Math.max(top.cloud.a, top.cloud.b)}%)`);
+  else { const o = win.run.find(x => x.cloud && x.cloud.disagree); if (o) q.push(`cloud forecasts disagree at ${tShort(o.t, tz)} (${Math.min(o.cloud.a, o.cloud.b)}% and ${Math.max(o.cloud.a, o.cloud.b)}%)`); }
+  if (win.start - hours[0].t > 24 * H) q.push('more than a day ahead');
+  return q;
+}
+function strengthText(a) {
+  if (!a) return '';
+  if (a.lvl >= 3) return a.row && a.row.kp >= 5 ? 'Bright enough to see clearly by eye.' : 'Often a pale glow by eye; a phone camera shows more colour.';
+  if (a.lvl === 2) return 'Faint by eye; a phone camera shows it better.';
+  return 'Very faint; a camera may pick it up.';
+}
+function heightWords(elev) {
+  if (elev == null || elev < 12) return 'Look low, just above the horizon.';
+  if (elev < 30) return 'Look about a third of the way up the sky.';
+  return 'Look high, more than halfway up.';
+}
+function drawCompass(g, active) {
+  const ticks = Array.from({ length: 16 }, (_, i) => { const a = rad(i * 22.5), r1 = i % 4 ? 49 : 45; return `<line x1="${60 + Math.sin(a) * r1}" y1="${60 - Math.cos(a) * r1}" x2="${60 + Math.sin(a) * 53}" y2="${60 - Math.cos(a) * 53}" stroke="var(--line)" stroke-width="${i % 4 ? 1.5 : 2.5}"/>`; }).join('');
+  const lbl = (t, a) => `<text x="${60 + Math.sin(rad(a)) * 37}" y="${60 - Math.cos(rad(a)) * 37 + 4.5}" text-anchor="middle" font-size="12" font-weight="700" fill="${t === 'N' ? 'var(--fg)' : 'var(--muted)'}" font-family="var(--font-body)">${t}</text>`;
+  const glowA = rad(g.bearing), arc = (a0, a1, r) => { const p = a => `${60 + Math.sin(a) * r},${60 - Math.cos(a) * r}`; return `M${p(a0)} A${r} ${r} 0 0 1 ${p(a1)}`; };
+  const glow = active && g.dir !== 'overhead' ? `<path d="${arc(glowA - 0.55, glowA + 0.55, 53)}" stroke="var(--accent)" stroke-width="7" stroke-linecap="round" fill="none" opacity=".55"/>` : '';
+  const center = active && g.dir === 'overhead' ? `<circle cx="60" cy="60" r="16" fill="var(--accent)" opacity=".22"/><circle cx="60" cy="60" r="7" fill="var(--accent)"/>` : `<circle cx="60" cy="60" r="4" fill="var(--fg)"/>`;
+  const needle = g.dir === 'overhead' && active ? '' : `<g class="needle" style="transform: rotate(${g.bearing.toFixed(1)}deg)"><path d="M60 16 L67 60 L60 54 L53 60 Z" fill="${active ? 'var(--accent)' : 'var(--muted)'}"/></g>`;
+  $('compass').innerHTML = `<circle cx="60" cy="60" r="56" fill="var(--bg)" stroke="var(--line)" stroke-width="2"/>${ticks}${glow}${lbl('N', 0)}${lbl('E', 90)}${lbl('S', 180)}${lbl('W', 270)}${needle}${center}`;
+}
+function renderSimple(loc, hours, h0) {
+  const tz = loc.tz; simpleHours = hours;
+  const hero = $('s-hero');
+  hero.className = `hero v-${h0.v}`;
+  $('s-icon').innerHTML = icon(h0.v);
+  const w = $('s-word'), r = $('s-reason');
+  const changed = w.textContent !== SIMPLE_WORD[h0.v];
+  w.textContent = SIMPLE_WORD[h0.v];
+  r.textContent = simpleReason(h0, hours, loc);
+  if (changed) for (const el of [w, r]) { el.classList.remove('swap'); void el.offsetWidth; el.classList.add('swap'); }
+
+  // The hour you'd go out: the run containing now if it's good, otherwise the best upcoming window.
+  const [tf, tt] = tonightRange(hours);
+  const nowGood = h0.v === 'go' || h0.v === 'look';
+  let win;
+  if (nowGood) { let e = 0; while (e + 1 < hours.length && (hours[e + 1].v === 'go' || hours[e + 1].v === 'look')) e++; const run = hours.slice(0, e + 1); win = { start: hours[0].t, end: (e === 0 ? Math.floor(hours[0].t / H) * H : hours[e].t) + H, run, top: h0 }; }
+  else win = bestWindow(hours, tf, tt) || bestWindow(hours, tt, hours.length);
+  const focus = win ? win.top : null, fh = focus || h0;
+  const lastKnown = [...hours].reverse().find(x => x.v !== 'nodata');
+  if (!win && h0.limit === 'light') { const k = kpNeedText(hours, loc); if (k) r.textContent = k; }
+  if (win && !nowGood && h0.limit === 'cloud') { const dl = dayLabel(win.start, tz); r.textContent = `${h0.cloud.v >= 90 ? 'Overcast' : 'Too cloudy'} now. Try again ${/^(This|Tonight|Tomorrow)/.test(dl) ? dl.toLowerCase() : dl}, ${tRange(win.start, win.end, tz)}.`; }
+  $('s-best').textContent = win || h0.v === 'nodata' ? '' : lastKnown ? `No promising hours through ${when(lastKnown.t + H, tz)}.` : '';
+  $('s-best').hidden = !$('s-best').textContent;
+
+  // Plan card heading: what, when, and how sure
+  const q = windowDoubts(win, hours, true);
+  const isGo = win && win.run.some(x => x.v === 'go');
+  if (nowGood) { $('plan-h').textContent = isGo ? 'Go now' : 'Worth a look now'; $('plan-sub').textContent = [`${isGo ? 'Good' : 'Possible'} until ${tShort(win.end, tz)}`].concat(q).join(' · '); }
+  else if (win) { $('plan-h').textContent = `${isGo ? 'Best time to look' : 'Possible window'}: ${dayLabel(win.start, tz)} ${tRange(win.start, win.end, tz)}`; $('plan-sub').textContent = [win.run.length > 3 ? `Best forecast around ${tShort(focus.t, tz)}` : `${tShort(focus.t, tz)} forecast`].concat(q).join(' · '); }
+  else { $('plan-h').textContent = 'Right now'; $('plan-sub').textContent = ''; }
+  const pj = $('plan-jump'); pj.hidden = !(win && !nowGood); pj.dataset.i = focus ? String(focus.i) : ''; if (focus) pj.textContent = `Jump to the ${tShort(focus.t, tz)} forecast`;
+
+  // Facts for that hour
+  const ic = {
+    cloud: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M7 18h10a4 4 0 0 0 .5-8 6 6 0 0 0-11.5 1.5A3.3 3.3 0 0 0 7 18z"/></svg>',
+    dark: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg>',
+    feel: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M10 14V5a2 2 0 1 1 4 0v9a4 4 0 1 1-4 0z"/></svg>'
+  };
+  const cloudV = !fh.cloud ? 'Unknown' : fh.cloud.disagree ? `${Math.min(fh.cloud.a, fh.cloud.b)}–${Math.max(fh.cloud.a, fh.cloud.b)}%` : `${Math.round(fh.cloud.v)}%`, cloudSub = fh.cloud && fh.cloud.disagree ? `models disagree; planning for ${Math.round(fh.cloud.v)}%` : '';
+  let ds = hours.findIndex(x => x.t >= fh.t - H && x.dark.lvl === 2), dark;
+  if (fh.dark.lvl === 2) ds = hours.indexOf(fh);
+  if (ds > 0) while (ds > 0 && hours[ds - 1].dark.lvl === 2) ds--;
+  if (ds < 0) dark = 'Not in 3 days';
+  else { let de = ds; while (de + 1 < hours.length && hours[de + 1].dark.lvl === 2) de++; dark = de + 1 >= hours.length ? `${ds === 0 ? 'Now' : tShort(hours[ds].t, tz)} on` : ds === 0 ? `Until ${tShort(hours[de + 1].t, tz)}` : tRange(hours[ds].t, hours[de + 1].t, tz); }
+  const wf = wxAt(fh.t), feels = wf && wf.feels != null ? wf.feels : null;
+  const darkLabel = fh.dark.lvl === 2 ? 'Fully dark' : 'Next full dark';
+  const fcPending = loc.wxCityId != null && fcFiles.get(loc.wxCityId)?.pending;
+  const facts = [['cloud', 'Cloud forecast', cloudV, cloudSub], ['dark', darkLabel, dark, ''], ['feel', 'Feels like', feels != null ? fmtT(feels) : fcPending || !fcFiles.has(loc.wxCityId) ? 'Loading…' : '–', '']];
+  $('s-facts').setAttribute('aria-label', focus && focus !== h0 ? `Conditions at ${when(focus.t, tz)}` : 'Conditions now');
+  $('s-facts').innerHTML = facts.map(([k, l, v, sb]) => `<li>${ic[k]}<span class="f-label">${l}</span><span class="f-val">${esc(v)}</span>${sb ? `<span class="f-sub">${esc(sb)}</span>` : ''}</li>`).join('');
+
+  // Where to look, for the same hour
+  const active = !!(focus && focus.aur && focus.aur.lvl > 0);
+  const g = lookGuide(active ? focus : null, loc);
+  document.querySelector('.look').classList.toggle('off', !active);
+  document.querySelector('.look-block').hidden = false;
+  let main, sub = '';
+  if (!active) main = 'No viewing hours in the forecast';
+  else { drawCompass(g, true); if (g.dir === 'overhead') { main = 'Look straight up'; sub = strengthText(focus.aur); } else { main = `Face ${g.word}`; sub = `${heightWords(g.elev)} ${strengthText(focus.aur)}`; } }
+  $('look-main').textContent = main; $('look-sub').textContent = sub; $('look-sub').hidden = !sub;
+
+  // Hour ribbon (keeps keyboard focus across refreshes)
+  const wEnd = win ? hours.findIndex(x => x.t >= win.end) : -1;
+  const list = hours.slice(0, Math.max(48, wEnd > 0 ? wEnd + 1 : 0)), fi = document.activeElement && document.activeElement.closest && document.activeElement.closest('#ribbon button[data-i]') ? document.activeElement.dataset.i : null;
+  let prevD = tDate(hours[0].t, tz);
+  $('ribbon').innerHTML = list.map(h => { const d = tDate(h.t, tz), nd = d !== prevD; prevD = d; return `<button type="button" data-i="${h.i}" tabindex="${h.i === selHour ? 0 : -1}" aria-pressed="${h.i === selHour}" aria-label="${esc((h.i === 0 ? 'Now' : `${dayLabel(h.t, tz)} ${tHour(h.t, tz)}`) + ': ' + SIMPLE_WORD[h.v] + (h.v === 'wait' ? ', ' + HOUR_WORD(h).toLowerCase() : ''))}"${nd ? ' class="new-day"' : ''}>
+    <small class="r-day">${nd ? esc(tDay(h.t, tz)) : '&nbsp;'}</small><span>${esc(h.i === 0 ? 'Now' : tShort(h.t, tz))}</span>${icon(h.v, 'call-glyph call-' + h.v)}<span class="r-word">${esc(HOUR_WORD(h))}</span></button>`; }).join('');
+  if (!document.querySelector('#ribbon button[tabindex="0"]')) { const f0 = document.querySelector('#ribbon button'); if (f0) f0.tabIndex = 0; }
+  if (fi != null) { const b = document.querySelector(`#ribbon button[data-i="${fi}"]`); if (b) b.focus({ preventScroll: true }); }
+
+  // Clearer nearby: only when nothing works here tonight, and only a town where some tonight hours are
+  // fully dark, under 50% cloud and inside the forecast aurora reach at that town.
+  const near = $('s-near');
+  let nearTxt = '';
+  const tonight = hours.slice(0, Math.max(tt, 1)).filter(x => x.aur && x.aur.row);
+  if (tonight.length && state.wx && !tonight.some(x => x.v === 'go' || x.v === 'look')) {
+    let best = null;
+    for (const c of state.cities) {
+      const rec = state.wx.cities[c.id]; if (!rec || c.id === loc.wxCityId || !isNum(c.mlat)) continue;
+      const km = haversineKm(loc.lat, loc.lon, c.lat, c.lon); if (km > 250 || km < 15) continue;
+      const ok = tonight.filter(x => {
+        const i = Math.floor((x.t - state.wx.start) / H) - (rec.off || 0);
+        const val = str => { const ch = str ? str.charCodeAt(i) : NaN; return i < 0 || isNaN(ch) || ch === 45 ? null : (ch - 97) * 5; };
+        const ca = val(rec.a), cb = val(rec.b);
+        if (ca == null || cb == null || Math.max(ca, cb) >= 50) return false;
+        if (sunMoon(x.t + 30 * 60e3, c.lat, c.lon).sun >= -12) return false;
+        const a = kpReach(x.aur.row.kp, Math.abs(c.mlat)); return a && a.lvl >= 2;
+      });
+      // longest run of consecutive qualifying hours
+      let run = [], cur = [];
+      for (const x of ok) { if (cur.length && x.t - cur[cur.length - 1].t > H) cur = []; cur.push(x); if (cur.length > run.length) run = cur.slice(); }
+      if (run.length && (!best || run.length > best.ok.length || (run.length === best.ok.length && km < best.km))) best = { c, km, ok: run };
+    }
+    if (best) {
+      const a = best.ok[0].t, b = best.ok[best.ok.length - 1].t + H;
+      nearTxt = `${esc(loc.label.split(',')[0])} has no viewing window ${esc(nightWord(hours, tz))}. <strong>${esc(best.c.name)}</strong> is ${Math.round(best.km)} km away in a straight line. There, from ${esc(tRange(a, b, best.c.tz || tz))}${best.c.tz && tOffset(a, best.c.tz) !== tOffset(a, tz) ? ` ${esc(best.c.name)} time` : ''}, both cloud forecasts are under 50%, it’s fully dark and aurora is in range.<button type="button" class="link-btn" data-city="${best.c.id}">Show ${esc(best.c.name)}</button>`;
+    }
+  }
+  near.hidden = !nearTxt; near.innerHTML = nearTxt;
+
+  // One tip, only when there's something to go out for
+  const tip = $('s-tip');
+  if (focus && win.start - hours[0].t <= 12 * H) {
+    tip.hidden = false;
+    tip.textContent = feels != null && feels <= -10
+      ? `It will feel like ${fmtT(feels)} then. Wear more layers than you think: you’ll be standing still.`
+      : 'Get away from streetlights. If you see a faint grey glow, point your phone camera at it.';
+  } else tip.hidden = true;
+
+  // Freshness, per source
+  const sp = state.space, wi = weatherIssued();
+  const aT = sp?.ovation?.observed || sp?.builtAt;
+  $('s-updated').textContent = state.hasLive ? 'Live data' : [aT ? `Aurora data ${ago(aT)}` : 'No aurora data', wi ? `cloud forecast ${ago(wi.t)}` : 'no cloud forecast'].join(' · ');
+}
+function route() {
+  const h = location.hash.slice(1);
+  const target = h ? document.getElementById(h) : null;
+  const pro = h === 'pro' || !!(target && $('pro-view').contains(target));
+  const wxv = !pro && (h === 'weather' || !!(target && $('weather-view').contains(target)));
+  $('pro-view').hidden = !pro; $('weather-view').hidden = !wxv; $('simple-view').hidden = pro || wxv;
+  document.querySelector('footer').hidden = !pro;
+  for (const id of ['nav-pro', 'nav-simple', 'nav-weather']) $(id).removeAttribute('aria-current');
+  $(pro ? 'nav-pro' : wxv ? 'nav-weather' : 'nav-simple').setAttribute('aria-current', 'page');
+  $('announcer').textContent = ''; lastVerdictText = '';
+  if (wxv && state.loc) { if (!state.cloudmap) loadMapData(); renderWeather(state.loc); } else idlePlay();
+  if (h === 'pro' || h === 'home' || !h) window.scrollTo(0, 0); else if (target) target.scrollIntoView();
+  Sky.start();
+}
+let selHour = 0, timelineHours = [], timelineLoc = null, simpleHours = [];
+function showHour(i, fromRender) {
+  const h = simpleHours[i] || timelineHours[i]; if (!h || !timelineLoc) return;
+  selHour = i;
+  const loc = timelineLoc, tz = loc.tz;
+  document.querySelectorAll('.tl [data-col]').forEach(el => el.classList.toggle('is-sel', Number(el.dataset.col) === i));
+  document.querySelectorAll('.tl thead button').forEach(b => b.setAttribute('aria-pressed', String(Number(b.dataset.i) === i)));
+  const dir = h.aur ? lookDir(h.aur, loc.lat) : null;
+  const bits = [h.dark.word, h.cloud ? `${Math.round(h.cloud.v)}% cloud` : 'cloud unknown', h.dark.lvl === 0 ? 'too light to see aurora' : h.aur ? `aurora ${LEVEL_WORD[h.aur.lvl].toLowerCase()}${dir && h.aur.lvl > 0 ? (dir === 'overhead' ? ' overhead' : ` in the ${dir}`) : ''}${aurSource(h.aur, tz)}` : 'aurora unknown'];
+  if (h.moon > 0) bits.push(`moon ${Math.round(h.moonFrac * 100)}%`);
+  $('strip-cap-pro').innerHTML = `<strong>${esc(i === 0 ? 'Now' : tHour(h.t, tz))}</strong> · ${esc(bits.join(' · '))}`;
+  $('strip-now').hidden = i === 0;
+  $('strip-cap').innerHTML = `<strong>${esc(i === 0 ? 'Now' : `${dayLabel(h.t, tz)} ${tShort(h.t, tz)}`)}</strong> · ${esc(simpleHourText(h))}`;
+  document.querySelectorAll('#ribbon button').forEach(b => { const on = Number(b.dataset.i) === i; b.setAttribute('aria-pressed', String(on)); b.tabIndex = on ? 0 : -1; });
+  const sw = state.space ? solarWind(state.space) : null;
+  const params = Sky.paramsFor(h, loc.lat, sw);
+  Sky.set('strip', params, fromRender && !showHour.started);
+  Sky.set('strip-pro', params, fromRender && !showHour.started);
+  showHour.started = true;
+}
+function spark(pts, from, to) {
+  const p = pts.filter(x => x.t >= from && x.t <= to);
+  if (p.length < 2) return '';
+  const W = 120, Hh = 34, vals = p.map(x => x.v);
+  const lim = Math.max(5, ...vals.map(Math.abs));
+  const x = t => ((t - from) / (to - from)) * W, y = v => Hh / 2 - (v / lim) * (Hh / 2 - 2);
+  const d = p.map((q, i) => `${i ? 'L' : 'M'}${x(q.t).toFixed(1)},${y(q.v).toFixed(1)}`).join('');
+  return `<svg class="spark" viewBox="0 0 ${W} ${Hh}" preserveAspectRatio="none" aria-hidden="true">
+    <rect x="0" y="${Hh / 2}" width="${W}" height="${Hh / 2}" fill="var(--accent)" opacity=".08"/>
+    <line x1="0" x2="${W}" y1="${Hh / 2}" y2="${Hh / 2}" stroke="var(--faint)" stroke-dasharray="3 3" stroke-width="1" vector-effect="non-scaling-stroke"/>
+    <path class="line" style="--len:2000" d="${d}" fill="none" stroke="var(--accent)" stroke-width="2" vector-effect="non-scaling-stroke"/>
+    <circle cx="${x(p[p.length - 1].t).toFixed(1)}" cy="${y(p[p.length - 1].v).toFixed(1)}" r="2.5" fill="var(--accent)"/></svg>`;
+}
+function tile({ label, val, unit, desc, t, kind, wide, extra, timeText }) {
+  const f = freshness(kind, t);
+  if (desc && isNum(t) && !f.fresh && !/^Old reading/.test(desc)) desc = `When measured: ${desc.charAt(0).toLowerCase()}${desc.slice(1)}`;
+  const old = !isNum(t) || f.old;
+  return `<div class="tile${wide ? ' wide' : ''}${old ? ' is-old' : ''}">
+    <span class="t-label">${esc(label)}</span>
+    <span class="t-val">${val == null ? '–' : esc(val)}${unit ? `<small> ${esc(unit)}</small>` : ''}</span>
+    ${desc ? `<span class="t-desc">${esc(desc)}</span>` : ''}${extra || ''}
+    ${timeText ? `<span class="t-time">${esc(timeText)}</span>` : !isNum(t) ? '<span class="t-time">No reading</span>' : ''}</div>`;
+}
+function renderReadings(loc) {
+  const sp = state.space || {};
+  const sw = solarWind(sp);
+  const tiles = [];
+  if (sw.bzNow) {
+    const v = sw.bzNow.v, dir = v <= -1 ? 'Southward' : v >= 1 ? 'Northward' : 'Near zero';
+    const helps = v <= -5 ? 'favours aurora' : v >= 1 ? 'not favourable' : 'neutral';
+    const trend = sw.bzTrend && !(v <= -1 && sw.bzTrend === 'turning south') && !(v >= 1 && sw.bzTrend === 'turning north') ? `, ${sw.bzTrend}` : '';
+    tiles.push(tile({ label: 'Bz (north–south field)', val: (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(1), unit: 'nT', desc: `${dir}${trend} · ${helps}`, t: sw.magT, kind: 'wind', wide: true,
+      extra: spark(sw.bz, sw.magT - 3 * H, sw.magT) + `<span class="sr">Bz over the last 3 hours, 15-minute median ${isNum(sw.bz15) ? (sw.bz15 < 0 ? '−' : '') + Math.abs(sw.bz15).toFixed(1) : 'unknown'} nT</span>` }));
+  } else tiles.push(tile({ label: 'Bz (north–south field)', val: null, desc: 'No reading available', t: null, kind: 'wind', wide: true }));
+  if (sw.bt) { const v = sw.bt.v; tiles.push(tile({ label: 'Bt (total field)', val: v.toFixed(1), unit: 'nT', desc: v >= 10 ? (sw.bzNow && sw.bzNow.v <= -3 ? (freshness('wind', sw.bt.t).fresh ? 'A strong field with southward Bz favours aurora.' : 'Old reading: a strong field and southward Bz favoured aurora.') : 'Strong field. A southward Bz would favour aurora.') : 'Weak field', t: sw.bt.t, kind: 'wind' })); }
+  else tiles.push(tile({ label: 'Bt (total field)', val: null, t: null, kind: 'wind' }));
+  if (sw.speed) { const v = sw.speed.v; tiles.push(tile({ label: 'Wind speed', val: Math.round(v), unit: 'km/s', desc: `${v > 700 ? 'High' : v > 500 ? 'Elevated' : 'Normal'} speed · estimated travel time to Earth: ${sw.leadMin} minutes`, t: sw.speed.t, kind: 'wind' })); }
+  else tiles.push(tile({ label: 'Wind speed', val: null, t: null, kind: 'wind' }));
+  if (sw.density) { const v = sw.density.v; tiles.push(tile({ label: 'Density (particles)', val: v.toFixed(1), unit: '/cm³', desc: v >= 15 ? 'Dense, can brighten aurora' : v >= 6 ? 'Moderate' : 'Thin wind', t: sw.density.t, kind: 'wind' })); }
+  else tiles.push(tile({ label: 'Density', val: null, t: null, kind: 'wind' }));
+  const ko = sp.kpObserved?.rows?.length ? sp.kpObserved.rows[sp.kpObserved.rows.length - 1] : null;
+  const kn = sp.kpNow?.rows?.length ? sp.kpNow.rows[sp.kpNow.rows.length - 1] : null;
+  if (ko) {
+    const end = ko.t + 3 * H;
+    const state3 = ko.kp >= 5 ? `Storm, G${Math.min(5, Math.floor(ko.kp) - 4)}` : ko.kp >= 4 ? 'Active' : ko.kp >= 2 ? 'Unsettled' : 'Quiet';
+    tiles.push(tile({ label: 'Latest Kp', val: kpStr(ko.kp), desc: kn && kpStr(kn.kp) !== kpStr(ko.kp) && now() - kn.t <= 3 * H ? `${state3} · estimate at ${tTime(kn.t, loc.tz)}: about ${kpStr(kn.kp)}` : state3, t: end, kind: 'kp',
+      timeText: `Measured ${tTime(ko.t, loc.tz)}–${tTime(end, loc.tz)} local` }));
+  } else tiles.push(tile({ label: 'Latest Kp', val: null, t: null, kind: 'kp' }));
+  if (state.grid && sp.ovation) {
+    const r = ovationReach(state.grid, loc.lat, loc.lon);
+    const nd = r.near && r.near.v >= r.local + 10 ? (r.near.north ? 'north' : 'south') : null;
+    const fresh = freshness('ovation', sp.ovation.observed).fresh;
+    let desc = nd ? `Brighter about ${Math.round(r.near.dl * 111 / 50) * 50} km ${nd} (${r.near.v}). Look ${nd}.` : r.local >= 25 ? 'Strong here' : r.local >= 10 ? 'Possible here' : r.local >= 4 ? 'Weak here' : r.local > 0 ? 'Very faint here' : 'Nothing showing here';
+    if (!fresh) desc = `Old reading, valid ${tTime(sp.ovation.forecast, loc.tz)}: ${nd ? `brighter about ${Math.round(r.near.dl * 111 / 50) * 50} km ${nd} (${r.near.v})` : r.local >= 25 ? 'strong here' : r.local >= 10 ? 'possible here' : r.local >= 4 ? 'weak here' : r.local > 0 ? 'very faint here' : 'no aurora indicated here'}.`;
+    tiles.push(tile({ label: 'NOAA aurora model here (0–100; 25+ strong, 10+ possible)', val: String(r.local), desc, t: sp.ovation.observed, kind: 'ovation', wide: true,
+      timeText: `Valid around ${tTime(sp.ovation.forecast, loc.tz)} local · ${ago(sp.ovation.observed)}` }));
+  }
+  const rsig = tiles.join('').replace(/\d+ (min|h)[^<]*ago/g, '');
+  const ra = rsig !== renderReadings.sig; renderReadings.sig = rsig;
+  $('readings').innerHTML = tiles.join('');
+  $('readings').classList.toggle('anim', ra);
+
+  const ages = [sw.magT, sw.windT].filter(isNum);
+  const swT = ages.length ? Math.max(...ages) : null;
+  $('live-age').textContent = swT ? `Updated ${ago(swT)}${freshness('wind', swT).fresh ? '' : ' · stale'}` : 'No solar wind data';
+
+  // Alerts
+  const items = parseAlerts(sp.alerts?.rows, now(), loc.tz);
+  const kpf = (sp.kpForecast?.rows || []).filter(r => r.t + 3 * H > now() && r.t < now() + 24 * H && r.type !== 'observed');
+  const peak = kpf.length ? kpf.reduce((a, b) => (b.kp > a.kp ? b : a)) : null;
+  const li = [];
+  if (sw.shock && sw.speed && now() - sw.speed.t < 2 * H) li.push(`<li>${I.warn}<span>A solar wind shock passed the L1 monitor. It reaches Earth about ${sw.leadMin} min after ${esc(tTime(sw.speed.t, loc.tz))}.</span></li>`);
+  for (const it of items) li.push(`<li>${I.warn}<span>${esc(it.text)}</span></li>`);
+  if (peak && peak.kp >= 5) li.push(`<li>${I.warn}<span>NOAA forecasts Kp ${esc(kpStr(peak.kp))}${peak.g ? ' (' + esc(peak.g) + ' storm)' : ''} for ${esc(tTime(peak.t, loc.tz))}–${esc(tTime(peak.t + 3 * H, loc.tz))} local.</span></li>`);
+  if (!sp.alerts) li.push(`<li class="note">NOAA alerts couldn’t be loaded.</li>`);
+  else if (!li.length) li.push(`<li class="note">No NOAA storm watch or warning.</li>`);
+  $('alerts').innerHTML = li.join('');
+}
+function renderSources(loc) {
+  const sp = state.space || {};
+  const wi = weatherIssued();
+  const row = (name, url, kind, t, timeText) => {
+    const f = freshness(kind, t);
+    const badge = f.cls === 'missing' ? 'Missing' : f.cls === 'live' ? 'Live' : f.cls === 'snap' ? 'Snapshot' : f.word;
+    const lim = { wind: '20 min', ovation: '1 h', kp: '3 h', weather: '6 h', alerts: '2 h' }[kind];
+    if (lim && f.cls !== 'missing') timeText = `${timeText} · ${f.fresh ? `counts as fresh for ${lim}` : `older than its ${lim} freshness limit`}`;
+    return `<li><span class="s-name">${url ? `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(name)}</a>` : esc(name)}</span><span class="badge ${f.cls}">${esc(badge)}</span><span class="s-time">${esc(timeText)}</span></li>`;
+  };
+  const sw = solarWind(sp);
+  const ko = sp.kpObserved?.rows?.slice(-1)[0];
+  const kf = sp.kpForecast?.rows || [];
+  const kfEnd = kf.length ? kf[kf.length - 1].t + 3 * H : null;
+  const items = [
+    row('Open-Meteo cloud forecast', 'https://open-meteo.com/en/docs', 'weather', wi?.t, wi ? `Forecast issued ${tUTC(wi.t)} UTC (${ago(wi.t)}) · ${loc.wxNote ? loc.wxNote : 'for ' + loc.label}` : 'No cloud forecast for this place'),
+    row('NOAA OVATION aurora nowcast', 'https://www.swpc.noaa.gov/products/aurora-30-minute-forecast', 'ovation', sp.ovation?.observed, sp.ovation ? `Observed ${tUTC(sp.ovation.observed)} UTC (${ago(sp.ovation.observed)}). Valid for about 30–90 minutes.` : 'Not available'),
+    row('NOAA 3-day Kp forecast', 'https://www.swpc.noaa.gov/products/planetary-k-index', 'kp', kfEnd && kfEnd > now() ? now() : kfEnd, kf.length ? `Covers until ${tUTC(kfEnd)} UTC, ${fmt('UTC', { day: 'numeric', month: 'short' }).format(kfEnd)}` : 'Not available'),
+    row('NOAA observed Kp', 'https://www.swpc.noaa.gov/products/planetary-k-index', 'kp', ko ? ko.t + 3 * H : null, ko ? `Latest window ended ${tUTC(ko.t + 3 * H)} UTC (${ago(ko.t + 3 * H)})` : 'Not available'),
+    row('NOAA real-time solar wind (L1)', 'https://www.swpc.noaa.gov/products/real-time-solar-wind', 'wind', sw.magT, isNum(sw.magT) ? `Latest reading ${tUTC(sw.magT)} UTC (${ago(sw.magT)})` : 'Not available'),
+    row('NOAA alerts, watches and warnings', 'https://www.swpc.noaa.gov/products/alerts-watches-and-warnings', 'alerts', sp.builtAt && sp.alerts ? sp.builtAt : null, sp.alerts ? `Checked ${ago(sp.builtAt)}` : 'Not available')
+  ];
+  $('sources').innerHTML = items.join('');
+  $('host-note').textContent = state.hasLive
+    ? 'Live data loaded directly from NOAA and Open-Meteo.'
+    : `Data snapshot from ${sp.builtAt ? tTime(sp.builtAt, loc.tz) + ' local (' + ago(sp.builtAt) + ')' : 'an unknown time'}. This host blocks live requests, so readings marked Stale won’t update on their own; forecast hours stay usable for a few days.`;
+}
+
+/* ---------- Living sky: the sky is the forecast ----------
+   One physically flavoured shader renders the conditions for an hour: sun altitude (day, twilight, night),
+   cloud cover as actual cloud, the Moon at its phase and altitude, and aurora curtains whose brightness,
+   height in the sky (overhead vs low on the horizon) and colour (green 557.7 nm, red 630 nm tops in storms,
+   magenta lower fringe when very strong) follow the outlook. WebGPU first, WebGL2 fallback, static CSS last. */
+const Sky = (() => {
+  const P_KEYS = ['level', 'cloud', 'sun', 'moon', 'moonFrac', 'low', 'red', 'speed'];
+  const targets = new Map();
+  let mode = 'none', raf = 0, running = false, lastFrame = 0, device = null, pipeline = null, format = null;
+  const reduce = (() => { try { return matchMedia('(prefers-reduced-motion: reduce)'); } catch { return { matches: false }; } })();
+  const timeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]);
+
+  // Shared scene, written once in a WGSL/GLSL-neutral subset and specialised below.
+  const SCENE = `
+FN hash(p: V2) -> F { return fract(sin(dot(p, V2C(127.1, 311.7))) * 43758.5453); }
+FN noise(p: V2) -> F { LET i: V2 = floor(p); LET f: V2 = fract(p); LET w: V2 = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + V2C(1.0, 0.0)), w.x), mix(hash(i + V2C(0.0, 1.0)), hash(i + V2C(1.0, 1.0)), w.x), w.y); }
+FN fbm(p0: V2) -> F { VAR p: V2 = p0; VAR a: F = 0.5; VAR s: F = 0.0;
+  for (VARI k = 0; k < 4; k++) { s += a * noise(p); p = p * 2.03 + V2C(1.7, 9.2); a *= 0.5; } return s; }
+FN scene(uv: V2, px: V2, asp: F, t: F, level: F, cov: F, sun: F, moonAlt: F, moonFrac: F, low: F, red: F) -> V4 {
+  LET x: F = uv.x * asp;
+  LET y: F = uv.y;
+  LET ridge: F = 0.075 + 0.04 * fbm(V2C(x * 1.9 + 3.0, 0.5)) + 0.01 * noise(V2C(x * 16.0, 2.0));
+  if (y < ridge) { return V4C(0.012, 0.018, 0.028, 1.0); }
+  LET h: F = clamp((y - ridge) / (1.0 - ridge), 0.0, 1.0);
+  LET day: F = smoothstep(-8.0, 3.0, sun);
+  LET tw: F = smoothstep(-18.0, -5.0, sun) * (1.0 - day);
+  LET glowH: F = pow(1.0 - h, 3.0);
+  VAR bg: V3 = V3C(0.020, 0.035, 0.065) * glowH;
+  bg = mix(bg, mix(V3C(0.05, 0.09, 0.20), V3C(0.42, 0.40, 0.52), glowH), tw);
+  bg = mix(bg, mix(V3C(0.50, 0.68, 0.92), V3C(0.28, 0.48, 0.82), h), day);
+  VAR bgA: F = max(max(0.35 * glowH, tw * 0.75), day * 0.95);
+  LET moonUp: F = smoothstep(-1.0, 4.0, moonAlt);
+  LET mlight: F = moonUp * moonFrac;
+  bg = bg + V3C(0.05, 0.07, 0.11) * mlight * (1.0 - day) * (0.4 + 0.6 * glowH);
+  bgA = max(bgA, mlight * 0.3 * (1.0 - day));
+  VAR col: V3 = bg * bgA;
+  VAR alpha: F = bgA;
+  LET mp: V2 = V2C(asp * 0.82, ridge + 0.06 + clamp(moonAlt / 60.0, 0.0, 1.0) * 0.72);
+  LET q: V2 = V2C(x, y) - mp;
+  LET r: F = 0.032;
+  LET md: F = length(q);
+  LET disc: F = 1.0 - smoothstep(r * 0.86, r, md);
+  LET lit: F = disc * smoothstep(r * 0.86, r, length(q + V2C(2.0 * r * moonFrac, 0.0)));
+  LET moonC: V3 = (V3C(0.95, 0.93, 0.86) * lit + V3C(0.6, 0.65, 0.75) * 0.18 * exp(-md * 16.0) * moonFrac) * moonUp;
+  col = col + moonC; alpha = max(alpha, lit * moonUp);
+  LET cell: V2 = floor(px / 2.0);
+  LET sh: F = hash(cell);
+  LET star: F = step(0.9965, sh) * (0.55 + 0.45 * sin(t * (1.0 + sh * 2.0) + sh * 91.0)) * smoothstep(0.05, 0.4, h);
+  LET starVis: F = (1.0 - day) * (1.0 - tw * 0.85) * (1.0 - 0.7 * mlight);
+  col = col + V3C(0.85, 0.9, 1.0) * star * starVis; alpha = max(alpha, star * starVis);
+  LET dark: F = (1.0 - day) * (1.0 - 0.75 * smoothstep(-13.0, -6.0, sun));
+  VAR aur: V3 = V3C(0.0, 0.0, 0.0);
+  for (VARI k = 0; k < 3; k++) {
+    LET fk: F = F(k);
+    LET u: F = uv.x * 3.2 + fk * 1.7;
+    // Lower edge: two harmonics plus slow turbulence give the folded, wavy curtain base.
+    LET phase: F = u * (1.15 + 0.3 * fk) + t * 0.045 * (1.0 + 0.4 * fk) + fk * 2.1;
+    LET base: F = mix(0.36 + 0.13 * fk, ridge + 0.03 + 0.03 * fk, low);
+    LET amp: F = mix(0.085, 0.028, low);
+    LET yc: F = base + amp * sin(phase) + amp * 0.45 * sin(phase * 2.7 + t * 0.07 + fk) + amp * 1.2 * (fbm(V2C(u * 0.7 + fk * 5.0, t * 0.02)) - 0.5);
+    LET d: F = y - yc;
+    // Curtains come in segments, not one band across the whole sky.
+    LET env: F = smoothstep(0.32, 0.62, fbm(V2C(u * 0.45 + fk * 7.0 + t * 0.012, fk * 3.0)));
+    LET rx: F = u * 26.0 + t * 0.45 * (fk - 0.7) + 2.0 * sin(phase);
+    LET rayN: F = noise(V2C(rx, fk * 13.0 + t * 0.10));
+    LET hh: F = mix(0.30, 0.12, low) * (0.65 + 0.45 * level) * (0.55 + 0.9 * noise(V2C(rx * 0.35, fk + 4.0)));
+    LET lower: F = smoothstep(-0.004, 0.004, d);
+    // Bright lower band, softer tail of rays above it.
+    LET vert: F = lower * (1.7 * exp(-max(d, 0.0) / (hh * 0.12)) + 0.5 * exp(-max(d, 0.0) / hh));
+    LET ray: F = 0.25 + 1.1 * pow(rayN, 2.2) + 0.35 * pow(noise(V2C(rx * 0.21, t * 0.06 + fk)), 2.0);
+    LET pulse: F = 0.65 + 0.5 * fbm(V2C(u * 1.6 - t * 0.05, fk * 3.0 + t * 0.11));
+    LET fold: F = 1.0 + 1.1 * pow(1.0 - abs(cos(phase)), 5.0);
+    LET hN: F = clamp(d / (hh * 1.3), 0.0, 1.0);
+    VAR c: V3 = mix(V3C(0.32, 1.0, 0.55), V3C(0.20, 0.78, 0.68), hN * 0.7);
+    c = mix(c, V3C(1.0, 0.24, 0.34), smoothstep(0.25, 0.9, hN) * red);
+    LET fringe: F = (1.0 - smoothstep(0.0, 0.006, d)) * lower * smoothstep(0.82, 1.05, level);
+    c = mix(c, V3C(1.0, 0.25, 0.75), fringe);
+    aur = aur + c * vert * ray * pulse * fold * env * (1.0 - 0.3 * fk);
+    aur = aur + V3C(0.30, 1.0, 0.56) * 0.03 * env * exp(-max(d, 0.0) * 6.0) * lower;
+  }
+  aur = (V3C(1.0, 1.0, 1.0) - exp(-aur * level * 1.25)) * dark;
+  col = col + aur; alpha = max(alpha, max(aur.x, max(aur.y, aur.z)));
+  LET cuv: V2 = V2C(x * 1.5 + t * 0.010, (y - ridge) * 3.0 / (0.25 + h));
+  LET n: F = fbm(cuv * 1.25 + V2C(0.0, t * 0.003)) + 0.12 * (1.0 - h);
+  LET thr: F = 0.78 - 0.86 * cov;
+  LET cl: F = clamp((n - thr) / 0.16, 0.0, 1.0) * smoothstep(0.0, 0.04, cov);
+  VAR cc: V3 = V3C(0.060, 0.075, 0.095) + aur * 0.22 + V3C(0.05, 0.06, 0.08) * mlight;
+  cc = mix(cc, V3C(0.36, 0.34, 0.40), tw);
+  cc = mix(cc, V3C(0.80, 0.83, 0.87), day);
+  LET cA: F = mix(0.88, 0.97, day);
+  col = mix(col, cc * cA, cl * 0.96);
+  alpha = mix(alpha, cA, cl * 0.96);
+  col = min(col, V3C(alpha, alpha, alpha));
+  return V4C(col, alpha);
+}`;
+  const TW = { F: 'f32', V2: 'vec2f', V3: 'vec3f', V4: 'vec4f' }, TG = { F: 'float', V2: 'vec2', V3: 'vec3', V4: 'vec4' };
+  const wgsl = SCENE
+    .replace(/FN (\w+)\(([^)]*)\) -> (\w+)/g, (m, n, args, ret) => `fn ${n}(${args.replace(/: (\w+)/g, (z, ty) => ': ' + TW[ty])}) -> ${TW[ret]}`)
+    .replace(/LET (\w+): (\w+) =/g, (m, n, ty) => `let ${n}: ${TW[ty]} =`).replace(/VAR (\w+): (\w+) =/g, (m, n, ty) => `var ${n}: ${TW[ty]} =`)
+    .replace(/VARI /g, 'var ').replace(/\bF\(k\)/g, 'f32(k)')
+    .replace(/V2C\(/g, 'vec2f(').replace(/V3C\(/g, 'vec3f(').replace(/V4C\(/g, 'vec4f(');
+  const WGSL = `
+struct U { res: vec2f, time: f32, level: f32, cloud: f32, sun: f32, moon: f32, moonFrac: f32, low: f32, red: f32, p0: f32, p1: f32 };
+@group(0) @binding(0) var<uniform> u: U;
+@vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
+  var p = array<vec2f, 3>(vec2f(-1.0, -3.0), vec2f(-1.0, 1.0), vec2f(3.0, 1.0));
+  return vec4f(p[i], 0.0, 1.0);
+}
+${wgsl}
+@fragment fn fs(@builtin(position) fc: vec4f) -> @location(0) vec4f {
+  let uv = vec2f(fc.x / u.res.x, 1.0 - fc.y / u.res.y);
+  return scene(uv, fc.xy, u.res.x / u.res.y, u.time, u.level, u.cloud, u.sun, u.moon, u.moonFrac, u.low, u.red);
+}`;
+  const typed = SCENE
+    .replace(/FN (\w+)\(([^)]*)\) -> (\w+)/g, (m, n, args, ret) => `${TG[ret]} ${n}(${args.split(',').map(a => { const [nm, ty] = a.split(':').map(z => z.trim()); return `${TG[ty]} ${nm}`; }).join(', ')})`)
+    .replace(/(?:LET|VAR) (\w+): (\w+) =/g, (m, n, ty) => `${TG[ty]} ${n} =`)
+    .replace(/VARI /g, 'int ').replace(/\bF\(k\)/g, 'float(k)')
+    .replace(/V2C\(/g, 'vec2(').replace(/V3C\(/g, 'vec3(').replace(/V4C\(/g, 'vec4(');
+  const GLSL_V = `#version 300 es
+void main() { vec2 p = vec2(gl_VertexID == 2 ? 3.0 : -1.0, gl_VertexID == 0 ? -3.0 : 1.0); gl_Position = vec4(p, 0.0, 1.0); }`;
+  const GLSL_F = `#version 300 es
+precision highp float;
+uniform vec2 res; uniform float time, level, cloud, sun, moon, moonFrac, low, red; out vec4 o;
+${typed}
+void main() {
+  vec2 uv = gl_FragCoord.xy / res;
+  o = scene(uv, vec2(gl_FragCoord.x, res.y - gl_FragCoord.y), res.x / res.y, time, level, cloud, sun, moon, moonFrac, low, red);
+}`;
+
+  function size(T) {
+    const scale = Math.min(window.devicePixelRatio || 1, 1.5) * T.scale;
+    const w = Math.max(64, Math.round(T.canvas.clientWidth * scale)), h = Math.max(48, Math.round(T.canvas.clientHeight * scale));
+    if (T.canvas.width !== w || T.canvas.height !== h) { T.canvas.width = w; T.canvas.height = h; }
+  }
+  async function initGPU() {
+    if (!navigator.gpu) return false;
+    const adapter = await timeout(navigator.gpu.requestAdapter({ powerPreference: 'low-power' }), 3000);
+    if (!adapter) return false;
+    device = await timeout(adapter.requestDevice(), 3000);
+    format = navigator.gpu.getPreferredCanvasFormat();
+    const module = device.createShaderModule({ code: WGSL });
+    if (module.getCompilationInfo) {
+      const info = await module.getCompilationInfo();
+      if (info.messages.some(m => m.type === 'error')) throw new Error('WGSL: ' + info.messages.map(m => m.lineNum + ': ' + m.message).join('; '));
+    }
+    pipeline = await timeout(device.createRenderPipelineAsync({ layout: 'auto', vertex: { module, entryPoint: 'vs' }, fragment: { module, entryPoint: 'fs', targets: [{ format }] }, primitive: { topology: 'triangle-list' } }), 4000);
+    device.lost.then(info => {
+      if (mode !== 'webgpu') return;
+      stop(); for (const T of targets.values()) T.draw = null;
+      if (info && info.reason === 'destroyed') { mode = 'none'; badge(); return; }
+      initGPU().then(ok => { if (ok) { for (const T of targets.values()) bindGPU(T); start(); } }).catch(() => { mode = 'none'; badge(); });
+    });
+    return true;
+  }
+  function bindGPU(T) {
+    const ctx = T.canvas.getContext('webgpu'); if (!ctx) return false;
+    ctx.configure({ device, format, alphaMode: 'premultiplied' });
+    const ubuf = device.createBuffer({ size: 64, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    const bind = device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: ubuf } }] });
+    const data = new Float32Array(16);
+    T.draw = (time) => {
+      size(T); const p = T.p;
+      data.set([T.canvas.width, T.canvas.height, time, p.level, p.cloud, p.sun, p.moon, p.moonFrac, p.low, p.red], 0);
+      device.queue.writeBuffer(ubuf, 0, data);
+      const enc = device.createCommandEncoder();
+      const pass = enc.beginRenderPass({ colorAttachments: [{ view: ctx.getCurrentTexture().createView(), clearValue: { r: 0, g: 0, b: 0, a: 0 }, loadOp: 'clear', storeOp: 'store' }] });
+      pass.setPipeline(pipeline); pass.setBindGroup(0, bind); pass.draw(3); pass.end();
+      device.queue.submit([enc.finish()]);
+    };
+    return true;
+  }
+  function bindGL(T) {
+    const gl = T.canvas.getContext('webgl2', { premultipliedAlpha: true, antialias: false, powerPreference: 'low-power' });
+    if (!gl) return false;
+    const sh = (type, src) => { const x = gl.createShader(type); gl.shaderSource(x, src); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(x)); return x; };
+    const prog = gl.createProgram();
+    gl.attachShader(prog, sh(gl.VERTEX_SHADER, GLSL_V)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, GLSL_F)); gl.linkProgram(prog);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error('link failed');
+    const U = {}; ['res', 'time', ...P_KEYS].forEach(n => (U[n] = gl.getUniformLocation(prog, n)));
+    gl.bindVertexArray(gl.createVertexArray());
+    if (!T.glHooked) {
+      T.glHooked = true;
+      T.canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); T.draw = null; });
+      T.canvas.addEventListener('webglcontextrestored', () => { try { bindGL(T); kick(); } catch { /* stay static */ } });
+    }
+    T.draw = (time) => {
+      size(T); gl.viewport(0, 0, T.canvas.width, T.canvas.height);
+      gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.useProgram(prog);
+      gl.uniform2f(U.res, T.canvas.width, T.canvas.height); gl.uniform1f(U.time, time);
+      for (const k of P_KEYS) if (U[k]) gl.uniform1f(U[k], T.p[k]);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    };
+    return true;
+  }
+  const blank = () => ({ level: 0.2, cloud: 0.3, sun: -30, moon: -10, moonFrac: 0.5, low: 0, red: 0, speed: 1 });
+  function add(name, canvas, scale) {
+    const T = { name, canvas, scale, p: blank(), goal: blank(), visible: true, simTime: 20 + Math.random() * 50, draw: null, dirty: true };
+    targets.set(name, T);
+    try { new IntersectionObserver(es => { T.visible = es[0].isIntersecting; if (T.visible) kick(); }).observe(canvas); } catch { /* fine */ }
+    return T;
+  }
+  function frame(ts) {
+    raf = 0;
+    if (!running) return;
+    if (ts - lastFrame >= 28) {
+      const dt = lastFrame ? Math.min(0.1, (ts - lastFrame) / 1000) : 0;
+      lastFrame = ts;
+      for (const T of targets.values()) {
+        if (!T.draw || !T.visible || T.canvas.offsetParent === null && T.name !== 'main') continue;
+        // Ease every parameter toward its goal (about 1.5 s), so scrubbing the timeline glides between hours.
+        const k = 1 - Math.pow(0.02, dt / 1.5);
+        for (const key of P_KEYS) T.p[key] += (T.goal[key] - T.p[key]) * k;
+        T.simTime += dt * T.p.speed;
+        try { T.draw(T.simTime); } catch (e) { console.warn('sky', e); T.draw = null; }
+      }
+    }
+    raf = requestAnimationFrame(frame);
+  }
+  function still() { for (const T of targets.values()) { Object.assign(T.p, T.goal); try { T.draw && T.draw(T.simTime); } catch { /* ignore */ } } }
+  function kick() {
+    if (document.body.classList.contains('night')) return;
+    if (reduce.matches) { still(); return; }
+    if (running || document.hidden) return;
+    running = true; lastFrame = 0; raf = requestAnimationFrame(frame);
+  }
+  function stop() { running = false; if (raf) cancelAnimationFrame(raf); raf = 0; }
+  function badge() {
+    const el = $('sky-badge');
+    if (el) el.textContent = { webgpu: 'Sky rendered with WebGPU', webgl2: 'Sky rendered with WebGL 2', none: 'Animated sky not available on this device' }[mode];
+    document.documentElement.classList.toggle('sky-static', mode === 'none');
+  }
+  async function init() {
+    add('main', $('sky'), 0.55);
+    const strip = $('sky-strip'); if (strip) add('strip', strip, 0.9);
+    const stripPro = $('sky-strip-pro'); if (stripPro) add('strip-pro', stripPro, 0.9);
+    if (Q.get('sky') === 'off') { badge(); return; }
+    if (Q.get('sky') !== 'webgl') {
+      try { if (await initGPU()) { for (const T of targets.values()) if (!bindGPU(T)) throw new Error('context'); mode = 'webgpu'; } }
+      catch (e) { console.warn('WebGPU unavailable', e); for (const T of targets.values()) T.draw = null; }
+    }
+    if (mode === 'none') {
+      try {
+        for (const T of targets.values()) {
+          // A failed WebGPU attempt may have claimed the canvas; WebGL2 starts on a fresh one.
+          const fresh = T.canvas.cloneNode(false); T.canvas.replaceWith(fresh); T.canvas = fresh;
+          if (!bindGL(T)) throw new Error('no webgl2');
+        }
+        mode = 'webgl2';
+      } catch (e) { console.warn('WebGL2 unavailable', e); for (const T of targets.values()) T.draw = null; }
+    }
+    badge();
+    if (mode === 'none') return;
+    for (const T of targets.values()) T.canvas.classList.add('on');
+    document.addEventListener('visibilitychange', () => (document.hidden ? stop() : kick()));
+    try { reduce.addEventListener('change', () => { stop(); kick(); }); } catch { /* old Safari */ }
+    addEventListener('resize', () => { if (!running) still(); });
+    kick();
+  }
+  // Translate one forecast hour into scene parameters.
+  function paramsFor(h, lat, sw) {
+    const lvl = h && h.aur ? h.aur.lvl : -1;
+    const kp = h?.aur?.row?.kp ?? (h?.aur?.local != null ? h.aur.local / 9 : null);
+    const dir = h && h.aur ? lookDir(h.aur, lat) : null;
+    return {
+      level: [0.06, 0.28, 0.6, 1.0][lvl] ?? 0.04,
+      cloud: h && h.cloud ? clamp(h.cloud.v / 100, 0, 1) : 0.25,
+      sun: h ? h.sun : -30, moon: h ? h.moon : -10, moonFrac: h ? h.moonFrac : 0.5,
+      low: dir === 'overhead' ? 0 : 1,
+      red: isNum(kp) ? clamp((kp - 4.5) / 3, 0, 1) : 0,
+      speed: clamp(((sw && sw.speed && sw.speed.v) || 420) / 420, 0.7, 1.8)
+    };
+  }
+  function set(name, params, instant) {
+    const T = targets.get(name); if (!T) return;
+    Object.assign(T.goal, params);
+    if (instant || T.dirty) { Object.assign(T.p, params); T.dirty = false; }
+    if (reduce.matches) still(); else kick();
+  }
+  return { init, set, paramsFor, start: kick, stop, get mode() { return mode; }, _targets: targets, _glsl: GLSL_F };
+})();
+
+/* ---------- Location handling ---------- */
+function cityLabel(c) { return c.cc === 'US' && c.admin ? `${c.name}, ${c.admin}` : `${c.name}, ${c.country}`; }
+function setCity(c, note) {
+  state.loc = { kind: 'city', id: c.id, label: cityLabel(c), lat: c.lat, lon: c.lon, tz: c.tz || 'UTC', mlat: isNum(c.mlat) ? c.mlat : locMlat(c.lat, c.lon), wxCityId: state.wx && state.wx.cities[c.id] ? c.id : nearestWx(c.lat, c.lon)?.id ?? null, wxNote: null };
+  if (state.loc.wxCityId !== c.id && state.loc.wxCityId != null) {
+    const n = state.cities.find(x => x.id === state.loc.wxCityId);
+    if (n) state.loc.wxNote = `Weather from ${n.name}, ${Math.round(haversineKm(c.lat, c.lon, n.lat, n.lon))} km away`;
+  }
+  store.set('aw.loc', { kind: 'city', id: c.id, c: c.live ? c : undefined });
+  afterLocationChange();
+}
+function nearestWx(lat, lon, maxKm = Infinity) {
+  let best = null, bd = Infinity;
+  for (const c of state.cities) {
+    if (!state.wx || !state.wx.cities[c.id]) continue;
+    const d = haversineKm(lat, lon, c.lat, c.lon);
+    if (d < bd) { bd = d; best = c; }
+  }
+  return best && bd <= maxKm ? { ...best, km: bd } : null;
+}
+function setCoords(lat, lon, accuracy) {
+  const near = nearestWx(lat, lon, 250);
+  const anyNear = nearestWx(lat, lon);
+  const deviceTz = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { return null; } })();
+  // A nearby city's zone is reliable; far from any city, the device's own zone is the better guess.
+  const tz = (near && near.tz) || deviceTz || (anyNear && anyNear.tz) || 'UTC';
+  state.loc = { kind: 'gps', label: 'Your location', lat, lon, tz, mlat: locMlat(lat, lon), wxCityId: near ? near.id : null,
+    wxNote: near ? `Weather from ${near.name}, ${Math.round(near.km)} km away` : null };
+  state.loc.label = near ? `Near ${near.name}` : `Your location (${Math.abs(lat).toFixed(1)}°${lat >= 0 ? 'N' : 'S'}, ${Math.abs(lon).toFixed(1)}°${lon >= 0 ? 'E' : 'W'})`;
+  store.set('aw.loc', { kind: 'gps', lat, lon });
+  afterLocationChange();
+}
+async function afterLocationChange() {
+  closeList();
+  render();
+  // Try exact-location weather live; silently fall back to the snapshot.
+  const loc = state.loc;
+  try {
+    const lw = await tryLiveWeather(loc);
+    if (state.loc !== loc) return;
+    state.liveWx = lw;
+    if (lw.tz && loc.kind === 'gps') loc.tz = lw.tz;
+    loc.wxNote = null;
+    render();
+  } catch { /* blocked or offline: snapshot stays */ }
+}
+function showLocStatus(msg, kind = 'warn') {
+  const el = $('loc-status');
+  el.innerHTML = msg ? `<div class="status ${kind}">${kind === 'warn' ? I.warn : I.info}<span>${esc(msg)}</span></div>` : '';
+}
+function geolocate() {
+  const btn = $('geo-btn'), label = $('geo-label');
+  const done = (msg) => { btn.disabled = false; label.textContent = 'Use my location'; btn.classList.remove('spin'); if (msg) { showLocStatus(msg); $('city-search').focus(); } };
+  const mock = Q.get('geo');
+  const geo = mock ? mockGeo(mock) : (navigator.geolocation || null);
+  if (!geo) return done('This browser doesn’t offer location. Search for your city instead.');
+  btn.disabled = true; label.textContent = 'Finding you…'; showLocStatus('Asking your browser for your location…', 'info');
+  let settled = false;
+  const guard = setTimeout(() => { if (!settled) { settled = true; done('Your location didn’t come through in time. This page’s host may not allow location. Search for your city instead.'); } }, 9000);
+  try {
+    geo.getCurrentPosition(pos => {
+      if (settled) return; settled = true; clearTimeout(guard);
+      done(null);
+      const { latitude, longitude, accuracy } = pos.coords;
+      setCoords(latitude, longitude, accuracy);
+      showLocStatus(state.loc.wxCityId == null && !state.liveWx
+        ? 'Found your location, but there’s no cloud forecast within 250 km in this page’s data. Search for the nearest larger city for a full outlook.'
+        : `Using your location (accurate to about ${Math.max(1, Math.round((accuracy || 1000) / 1000))} km).`, state.loc.wxCityId == null ? 'warn' : 'info');
+    }, err => {
+      if (settled) return; settled = true; clearTimeout(guard);
+      const msg = err && err.code === 1 ? 'Location access was blocked, either by your browser settings or by the site hosting this page. Search for your city instead.'
+        : err && err.code === 3 ? 'Finding your location took too long. Search for your city instead.'
+        : 'Your device couldn’t work out where you are. Search for your city instead.';
+      done(msg);
+    }, { enableHighAccuracy: false, timeout: 8000, maximumAge: 10 * 60e3 });
+  } catch { settled = true; clearTimeout(guard); done('Location isn’t available here. Search for your city instead.'); }
+}
+function mockGeo(m) {
+  return { getCurrentPosition(ok, fail) {
+    if (m === 'deny') setTimeout(() => fail({ code: 1 }), 300);
+    else if (m === 'hang') { /* never answers */ }
+    else if (m === 'unavailable') setTimeout(() => fail({ code: 2 }), 300);
+    else { const [a, b] = m.split(',').map(Number); setTimeout(() => ok({ coords: { latitude: a, longitude: b, accuracy: 900 } }), 400); }
+  } };
+}
+
+/* ---------- City search (combobox) ---------- */
+const FOLD = { 'ø': 'o', 'æ': 'ae', 'œ': 'oe', 'ß': 'ss', 'ł': 'l', 'đ': 'd', 'ð': 'd', 'þ': 'th', 'ı': 'i', 'å': 'a' };
+const norm = s => String(s || '').toLowerCase().replace(/[øæœßłđðþıå]/g, c => FOLD[c]).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+let options = [], active = -1, liveSearchTimer = null, searchSeq = 0;
+const FEATURED = [3133895, 5861897, 3413829, 638936, 6185377, 2720383];
+function searchLocal(q) {
+  const n = norm(q);
+  if (!n) return FEATURED.map(id => state.cities.find(c => c.id === id)).filter(Boolean);
+  const scored = [];
+  for (const c of state.cities) {
+    const name = norm(c.name), rest = norm(`${c.admin} ${c.country}`);
+    let s = -1;
+    if (name === n) s = 0; else if (name.startsWith(n)) s = 1; else if (name.split(' ').some(w => w.startsWith(n))) s = 2; else if (name.includes(n)) s = 3; else if (rest.split(' ').some(w => w.startsWith(n))) s = 4;
+    if (s >= 0) scored.push([s, -(c.pop || 0), c]);
+  }
+  return scored.sort((a, b) => a[0] - b[0] || a[1] - b[1]).slice(0, 8).map(x => x[2]);
+}
+function renderList(q, extraNote) {
+  const ul = $('city-list');
+  const items = options.map((c, i) => `<li role="option" id="opt-${i}" data-i="${i}" aria-selected="${i === active}">${esc(c.name)}<small>${esc([c.admin, c.country].filter(Boolean).join(', '))}${c.live ? ' · live search' : ''}</small></li>`);
+  if (!q && options.length) items.unshift(`<li class="note" role="presentation">Popular aurora spots</li>`);
+  if (q && !options.length) items.push(`<li class="note" role="presentation">No match for “${esc(q)}”. Try a nearby larger city.</li>`);
+  if (extraNote) items.push(`<li class="note" role="presentation">${esc(extraNote)}</li>`);
+  ul.innerHTML = items.join('');
+  ul.hidden = !items.length;
+  $('city-search').setAttribute('aria-expanded', String(!ul.hidden));
+  if (active >= 0 && active < options.length && document.getElementById(`opt-${active}`)) $('city-search').setAttribute('aria-activedescendant', `opt-${active}`); else $('city-search').removeAttribute('aria-activedescendant');
+  if (q) $('announcer').textContent = options.length ? `${options.length} matching ${options.length === 1 ? 'city' : 'cities'}.` : `No city in this page’s list matches ${q}.`;
+}
+function closeList() { $('city-list').hidden = true; $('city-search').setAttribute('aria-expanded', 'false'); $('city-search').removeAttribute('aria-activedescendant'); active = -1; }
+function onSearchInput() {
+  const q = $('city-search').value;
+  options = searchLocal(q); active = options.length && q ? 0 : -1;
+  renderList(q);
+  clearTimeout(liveSearchTimer);
+  if (q.trim().length >= 3 && options.length < 3) {
+    const seq = ++searchSeq;
+    liveSearchTimer = setTimeout(async () => {
+      try {
+        const r = await getJSON(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q.trim())}&count=6&language=en&format=json`, 4000, { mode: 'cors' });
+        if (seq !== searchSeq) return;
+        const extra = (r.results || []).filter(h => h.timezone && !options.some(o => o.id === h.id)).map(h => ({ id: h.id, name: h.name, admin: h.admin1 || '', country: h.country || '', cc: h.country_code, lat: h.latitude, lon: h.longitude, tz: h.timezone, live: true }));
+        if (extra.length) { state.hasLive = true; options = options.concat(extra).slice(0, 8); if (active < 0) active = 0; renderList(q); }
+      } catch { /* blocked: keep local results */ }
+    }, 350);
+  }
+}
+function choose(i) {
+  const c = options[i]; if (!c) return;
+  $('city-search').value = '';
+  showLocStatus('');
+  pendingAnnounce = `Showing ${cityLabel(c)}.`;
+  setCity(c);
+}
+
+/* ---------- Refresh ---------- */
+async function refresh(manual) {
+  const btn = $('refresh-btn'), lab = $('refresh-label');
+  const before = state.space?.builtAt;
+  btn.classList.add('spin'); lab.textContent = 'Checking…'; btn.disabled = true;
+  await loadSnapshot();
+  let live = false;
+  try { live = await tryLiveSpace(); } catch { live = false; }
+  state.triedLive = true; state.loading = false;
+  if (state.loc && state.loc.kind === 'city' && state.loc.wxCityId == null) { const c = state.cities.find(x => x.id === state.loc.id); if (c) setCity(c); }
+  render();
+  btn.classList.remove('spin'); btn.disabled = false; lab.textContent = 'Refresh';
+  if (manual) {
+    const msg = live ? 'Updated with live data.' : state.loadError && !state.space ? `Couldn’t load the data (${state.loadError.join(', ')}). Check your connection and try again.`
+      : state.space?.builtAt !== before ? 'New data loaded.' : `Forecast unchanged. Published ${ago(state.space?.builtAt)}.`;
+    showLocStatus(msg, state.loadError && !state.space ? 'warn' : 'info');
+    $('announcer').textContent = `${msg} ${lastVerdictText}`;
+  }
+}
+
+/* ---------- Boot ---------- */
+async function boot() {
+  // Night mode
+  const nightOn = store.get('aw.night') === true;
+  document.body.classList.toggle('night', nightOn); document.documentElement.classList.toggle('night', nightOn);
+  $('night-btn').setAttribute('aria-pressed', String(nightOn));
+  $('night-btn').addEventListener('click', () => {
+    const on = !document.body.classList.contains('night');
+    document.body.classList.toggle('night', on); document.documentElement.classList.toggle('night', on); $('night-btn').setAttribute('aria-pressed', String(on)); store.set('aw.night', on);
+    on ? Sky.stop() : Sky.start();
+    if (!on) render();
+  });
+  $('refresh-btn').addEventListener('click', () => refresh(true));
+  $('unit-btn').addEventListener('click', () => { units = units === 'imperial' ? 'metric' : 'imperial'; store.set('aw.units', units); render(); });
+  $('wx-days').addEventListener('click', e => {
+    const b = e.target.closest('button[data-day]'); if (!b || !state.loc) return;
+    idlePlay(); wxDaySel = Number(b.dataset.day); mapFrame = null; renderWeather(state.loc);
+    const nb = document.querySelector(`#wx-days button[data-day="${wxDaySel}"]`); if (nb) nb.focus();
+    $('wx-tl-wrap').scrollTo({ left: 0 });
+  });
+  $('wx-tl-wrap').addEventListener('click', e => {
+    const b = e.target.closest('button[data-t]'); if (!b || !state.cloudmap) return;
+    idlePlay(); const t = Number(b.dataset.t), cm = state.cloudmap; wxHourSel = t;
+    setMapFrame(cm.start + Math.floor((t - cm.start) / cm.step) * cm.step);
+    const nb = document.querySelector(`#wx-tl-wrap button[data-t="${t}"]`); if (nb) nb.focus();
+  });
+  $('map-frames').addEventListener('click', e => {
+    const b = e.target.closest('button[data-step]'); const cm = state.cloudmap; if (!b || !cm) return;
+    idlePlay();
+    const cur = mapT == null ? 0 : Math.round(mapT), nx = clamp(cur + Number(b.dataset.step), 0, cm.frames.length - 1);
+    mapT = nx; setMapFrame(cm.start + nx * cm.step);
+  });
+  $('map-play').addEventListener('click', () => { if (mapPlay) stopPlay(); else startPlay(); });
+  $('map-scrub').addEventListener('input', e => {
+    if (mapPlay) idlePlay();
+    const cm = state.cloudmap; if (!cm) return;
+    mapT = Number(e.target.value); setMapFrame(cm.start + mapT * cm.step);
+  });
+  let rsz = 0;
+  window.addEventListener('resize', () => { cancelAnimationFrame(rsz); rsz = requestAnimationFrame(() => { if (!$('weather-view').hidden && state.loc) renderWeather(state.loc); }); });
+  $('s-near').addEventListener('click', e => {
+    const b = e.target.closest('button[data-city]'); if (!b) return;
+    const c = state.cities.find(x => String(x.id) === b.dataset.city); if (c) { setCity(c); window.scrollTo({ top: 0, behavior: RM.matches ? 'auto' : 'smooth' }); const hd = $('place-name'); hd.setAttribute('tabindex', '-1'); hd.focus({ preventScroll: true }); }
+  });
+  $('plan-jump').addEventListener('click', () => {
+    const i = Number($('plan-jump').dataset.i); if (!Number.isFinite(i)) return;
+    showHour(i);
+    const b = document.querySelector(`#ribbon button[data-i="${i}"]`);
+    if (b) { b.scrollIntoView({ block: 'center', inline: 'center', behavior: RM.matches ? 'auto' : 'smooth' }); b.focus({ preventScroll: true }); }
+  });
+  $('ribbon').addEventListener('click', e => { const b = e.target.closest('button[data-i]'); if (b) showHour(Number(b.dataset.i)); });
+  $('ribbon').addEventListener('keydown', e => {
+    const b = e.target.closest('button[data-i]'); if (!b) return;
+    const all = [...document.querySelectorAll('#ribbon button')], k = all.indexOf(b);
+    const n = e.key === 'ArrowRight' ? k + 1 : e.key === 'ArrowLeft' ? k - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? all.length - 1 : -2;
+    if (n === -2) return; e.preventDefault();
+    const t = all[clamp(n, 0, all.length - 1)]; showHour(Number(t.dataset.i)); t.focus(); t.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  });
+  addEventListener('hashchange', route);
+  route();
+  $('tl-wrap').addEventListener('click', e => { const b = e.target.closest('button[data-i]'); if (b) showHour(Number(b.dataset.i)); });
+  $('tl-wrap').addEventListener('keydown', e => {
+    const b = e.target.closest('button[data-i]'); if (!b || (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft')) return;
+    e.preventDefault();
+    const n = clamp(Number(b.dataset.i) + (e.key === 'ArrowRight' ? 1 : -1), 0, timelineHours.length - 1);
+    showHour(n); const nb = document.querySelector(`.tl thead button[data-i="${n}"]`); if (nb) { nb.focus(); nb.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
+  });
+  $('strip-now').addEventListener('click', () => { showHour(0); const w = $('tl-wrap'); w.scrollTo({ left: 0, behavior: RM.matches ? 'auto' : 'smooth' }); const b = document.querySelector('.tl thead button[data-i="0"]'); if (b) b.focus({ preventScroll: true }); });
+  $('geo-btn').addEventListener('click', geolocate);
+  const geoAllowed = (() => { try { const pp = document.permissionsPolicy || document.featurePolicy; return pp && pp.allowsFeature ? pp.allowsFeature('geolocation') : 'geolocation' in navigator; } catch { return true; } })();
+  if (!geoAllowed) $('geo-btn').hidden = true;
+  const input = $('city-search');
+  input.addEventListener('input', onSearchInput);
+  input.addEventListener('pointerdown', () => { if ($('city-list').hidden) setTimeout(onSearchInput, 0); });
+  input.addEventListener('keydown', e => {
+    const open = !$('city-list').hidden;
+    if (e.key === 'ArrowDown') { e.preventDefault(); if (!open) onSearchInput(); active = Math.min(options.length - 1, active + 1); renderList(input.value); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); if (!open || !options.length) return; active = Math.max(0, active - 1); renderList(input.value); }
+    else if (e.key === 'Enter') { e.preventDefault(); if (!open || !options.length) return; choose(active >= 0 ? active : 0); }
+    else if (e.key === 'Escape') { closeList(); }
+  });
+  $('city-list').addEventListener('mousedown', e => { const li = e.target.closest('li[data-i]'); if (li) { e.preventDefault(); choose(Number(li.dataset.i)); } });
+  document.addEventListener('click', e => { if (!e.target.closest('.search')) closeList(); });
+  document.querySelector('.search').addEventListener('focusout', e => { if (!e.currentTarget.contains(e.relatedTarget)) closeList(); });
+
+  Sky.init();
+  // Default location label before data arrives
+  state.loc = { kind: 'city', id: DEFAULT_CITY, label: 'Tromsø, Norway', lat: 69.649, lon: 18.955, tz: 'Europe/Oslo', wxCityId: DEFAULT_CITY, wxNote: null };
+  renderPlace();
+
+  await loadSnapshot();
+  state.loading = false;
+  // Restore saved location
+  const saved = store.get('aw.loc');
+  let restored = false;
+  if (saved && saved.kind === 'city') {
+    const c = state.cities.find(x => x.id === saved.id) || (saved.c && isNum(saved.c.lat) ? saved.c : null);
+    if (c) { setCity(c); restored = true; }
+  } else if (saved && saved.kind === 'gps' && isNum(saved.lat) && isNum(saved.lon)) { setCoords(saved.lat, saved.lon); restored = true; }
+  if (!restored) { const c = state.cities.find(x => x.id === DEFAULT_CITY); if (c) setCity(c); else render(); }
+  if (state.loadError && !state.space && !state.wx) {
+    showLocStatus(`Couldn’t load the forecast data (${state.loadError.join(', ')}). Check your connection, then tap Refresh.`);
+  }
+  // Live attempt in the background
+  tryLiveSpace().then(ok => { state.triedLive = true; if (ok) render(); }).catch(() => { state.triedLive = true; });
+
+  setInterval(() => renderPlace(), 30e3);
+  setInterval(() => render(), 120e3);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) render(); });
+}
+window.__AW = { Sky, showHour, setCity, lookGuide, route, state, buildHours, sunMoon, magLat, kpReach, ovationReach, parseAlerts, kpStr, norm, utc, decide, solarWind, render };
+boot();
+})();
+</script>

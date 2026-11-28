@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aurora Lens example</title>
+<style>
+  :root { color-scheme: dark; --bg: #0b1623; --panel: #13202f; --line: #2c3d50; --ink: #f1faff; --muted: #a0b7c9; --mint: #9af2c9; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 1rem/1.5 system-ui, sans-serif; }
+  main { max-width: 34rem; margin-inline: auto; padding: 16px; }
+  h1 { margin: 0 0 .25rem; font-size: clamp(1.8rem, 7vw, 2.4rem); line-height: 1.1; }
+  p { margin: 0; }
+  .muted { color: var(--muted); font-size: .9rem; }
+  .card { margin-block: 16px; border: 1px solid var(--line); border-radius: 16px; overflow: clip; background: var(--panel); }
+  #lens { height: clamp(16rem, 52svh, 26rem); background: radial-gradient(ellipse at 50% 100%, #1c3346, var(--bg) 67%); }
+  .readout { padding: .9rem 1rem; border-top: 1px solid var(--line); }
+  .readout h2 { margin: 0 0 .3rem; font-size: 1.1rem; }
+  .controls { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+  button { min-height: 44px; padding: 0 18px; border-radius: 999px; border: 1px solid var(--mint); background: var(--mint); color: #06281a; font: 650 1rem system-ui, sans-serif; cursor: pointer; }
+  label { display: inline-flex; gap: 8px; align-items: center; min-height: 44px; }
+  input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--mint); }
+  a { color: var(--mint); }
+  code { overflow-wrap: anywhere; }
+</style>
+</head>
+<body>
+<main>
+  <p class="muted">Aurora Lens SDK</p>
+  <h1>Where to look</h1>
+  <p id="where" class="muted"></p>
+
+  <section class="card" aria-labelledby="target">
+    <div id="lens"></div>
+    <div class="readout">
+      <h2 id="target"></h2>
+      <p id="pose" class="muted"></p>
+      <p id="status" class="muted" role="status"></p>
+      <p id="stars-line" class="muted" hidden></p>
+    </div>
+  </section>
+
+  <div class="controls">
+    <button id="toggle" type="button">Start camera</button>
+    <label><input id="stars" type="checkbox"> Star patterns</label>
+  </div>
+  <p class="muted" style="margin-top:12px">
+    URL options: <code>?lat=&amp;lon=&amp;dl=&amp;dir=north|south|overhead&amp;dec=</code>.
+    <a href="?lat=69.65&amp;lon=18.96&amp;dl=3&amp;heading=330&amp;pitch=41&amp;stars=1&amp;time=2026-11-27T15:00:00Z">Simulated view</a>
+  </p>
+</main>
+
+<script type="module">
+  import { createAuroraLens } from '../src/aurora-lens.js';
+
+  const q = new URLSearchParams(location.search);
+  const num = (k) => { const v = q.get(k); return v != null && v.trim() !== '' && Number.isFinite(+v) ? +v : null; };
+  const lat = num('lat') ?? 69.65, lon = num('lon') ?? 18.96;
+  const $ = (id) => document.getElementById(id);
+
+  const lens = createAuroraLens($('lens'), {
+    lat, lon,
+    direction: q.get('dir') || 'north',
+    latGap: num('dl') ?? 3,
+    declination: num('dec'),
+    stars: q.get('stars') === '1',
+  });
+  $('stars').checked = q.get('stars') === '1';
+  $('where').textContent = num('lat') == null ? 'Tromsø example · sample oval' : `${lat.toFixed(2)}°, ${lon.toFixed(2)}°`;
+
+  if (num('heading') != null && num('pitch') != null) {
+    const t = Date.parse(q.get('time') || '');
+    lens.simulate({ heading: num('heading'), pitch: num('pitch'), roll: num('roll') ?? 0, time: Number.isFinite(t) ? t : undefined });
+    $('toggle').hidden = true;
+  }
+
+  lens.on('change', (s) => {
+    $('target').textContent = s.target.text;
+    $('status').textContent = s.mode === 'simulated' ? 'Simulated heading and tilt · Approximate guide' : s.status.message;
+    $('pose').textContent = s.pose
+      ? `${s.pose.heading == null ? 'Heading unavailable at this tilt' : Math.round(s.pose.heading) % 360 + '° ' + (s.mode === 'live' ? 'magnetic' : 'true')} · ${Math.round(s.pose.pitch)}° camera elevation`
+        + (s.target.magneticEstimate ? ' · Magnetic direction estimate' : '')
+      : s.target.bearing == null ? '' : `${Math.round(s.target.bearing) % 360}° true bearing`;
+    const sl = $('stars-line');
+    sl.hidden = !$('stars').checked;
+    sl.textContent = s.visibleStars == null
+      ? (s.mode === 'static' ? 'Start the camera to see star patterns.' : 'Add your magnetic declination (?dec=) to line up stars.')
+      : s.visibleStars.length ? `In view · ${s.visibleStars.join(' · ')}` : 'No tracked pattern in frame. Turn to find the Big Dipper, Cassiopeia’s W or Orion’s Belt.';
+    $('toggle').textContent = s.mode === 'live' || ['requesting', 'waiting', 'calibrate-flat'].includes(s.status.code) ? 'Stop camera' : 'Start camera';
+  });
+
+  $('toggle').addEventListener('click', () => {
+    if ($('toggle').textContent === 'Stop camera') lens.stop(); else lens.start();
+  });
+  $('stars').addEventListener('change', (e) => lens.set({ stars: e.target.checked }));
+</script>
+</body>
+</html>

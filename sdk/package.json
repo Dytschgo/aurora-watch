@@ -1,0 +1,26 @@
+{
+  "name": "aurora-lens",
+  "version": "0.1.0",
+  "description": "Camera + compass SDK that points a phone at where the aurora should be. Zero dependencies.",
+  "type": "module",
+  "main": "./dist/aurora-lens.mjs",
+  "module": "./dist/aurora-lens.mjs",
+  "types": "./dist/aurora-lens.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/aurora-lens.d.ts",
+      "import": "./dist/aurora-lens.mjs"
+    },
+    "./iife": "./dist/aurora-lens.iife.js"
+  },
+  "files": ["dist", "README.md", "LICENSE"],
+  "sideEffects": false,
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node --test test/*.test.mjs",
+    "prepack": "node scripts/build.mjs"
+  },
+  "keywords": ["aurora", "northern-lights", "camera", "compass", "deviceorientation", "ar"],
+  "license": "MIT",
+  "engines": { "node": ">=18" }
+}

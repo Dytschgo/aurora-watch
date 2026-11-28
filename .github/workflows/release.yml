@@ -1,0 +1,42 @@
+name: SDK
+
+on:
+  push:
+    branches: [main]
+    tags: ['sdk-v*']
+  pull_request:
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: sdk
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm test
+      - run: npm run build
+      - name: Package
+        run: |
+          npm pack
+          VERSION=$(node -p "require('./package.json').version")
+          mkdir -p pkg/aurora-lens && cp -r dist examples README.md LICENSE pkg/aurora-lens/
+          sed -i 's#\.\./src/aurora-lens\.js#../dist/aurora-lens.mjs#' pkg/aurora-lens/examples/index.html
+          (cd pkg && zip -qr "../aurora-lens-$VERSION.zip" aurora-lens)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aurora-lens
+          path: |
+            sdk/aurora-lens-*.tgz
+            sdk/aurora-lens-*.zip
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/sdk-v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" aurora-lens-*.tgz aurora-lens-*.zip --title "Aurora Lens SDK ${GITHUB_REF_NAME#sdk-v}" --notes-file ../.github/release-notes.md

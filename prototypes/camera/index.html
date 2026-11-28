@@ -1,0 +1,527 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Where to look · Aurora Watch</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: oklch(15% .024 251);
+    --panel: oklch(21% .031 247);
+    --line: oklch(36% .038 245);
+    --ink: oklch(97% .012 236);
+    --muted: oklch(79% .03 240);
+    --mint: oklch(88% .121 163);
+    --space: clamp(1rem, 4vw, 1.5rem);
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font: 1rem/1.5 system-ui, sans-serif;
+  }
+  main { max-inline-size: 34rem; margin-inline: auto; padding: var(--space); }
+  header, section, footer { margin-block-end: var(--space); }
+  h1, p { margin: 0; }
+  h1 { font-size: clamp(1.85rem, 7vw, 2.6rem); line-height: 1.12; }
+  h2 { font-size: 1.1rem; margin: 0; text-wrap: balance; }
+  .brand { color: var(--mint); font-weight: 650; margin-block-end: .25rem; }
+  .subtle { color: var(--muted); font-size: .9rem; }
+  .card { border: 1px solid var(--line); border-radius: 1rem; overflow: clip; background: var(--panel); }
+  .readout { padding: .9rem 1rem; border-block-start: 1px solid var(--line); }
+  .readout p + p { margin-block-start: .35rem; }
+  .view {
+    display: grid;
+    block-size: clamp(16rem, 51svh, 25rem);
+    background: radial-gradient(ellipse at 50% 100%, oklch(27% .052 222), var(--bg) 67%);
+  }
+  .view > * { grid-area: 1 / 1; min-inline-size: 0; min-block-size: 0; }
+  canvas, video { inline-size: 100%; block-size: 100%; }
+  video { object-fit: cover; }
+  #turn {
+    align-self: start;
+    justify-self: center;
+    z-index: 1;
+    margin: .75rem;
+    padding: .3rem .7rem;
+    max-inline-size: calc(100% - 1.5rem);
+    border-radius: .5rem;
+    background: var(--bg);
+    color: var(--mint);
+    text-align: center;
+    font-weight: 650;
+  }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; }
+  button, .check { min-block-size: 2.75rem; font: inherit; }
+  button, .check, a { cursor: pointer; }
+  button {
+    border: 1px solid transparent;
+    border-radius: .6rem;
+    background: var(--mint);
+    color: var(--bg);
+    padding-inline: 1rem;
+    font-weight: 700;
+  }
+  .check { display: inline-flex; gap: .5rem; align-items: center; color: var(--ink); }
+  input { accent-color: var(--mint); inline-size: 1.05rem; block-size: 1.05rem; margin: 0; }
+  :focus-visible { outline: 2px solid var(--mint); outline-offset: 3px; }
+  button:active, .check:active, a:active { opacity: .75; }
+  a { color: var(--mint); }
+  footer > * + * { margin-block-start: .5rem; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <p class="brand">Aurora Watch</p>
+    <h1>Where to look</h1>
+    <p id="location" class="subtle"></p>
+  </header>
+
+  <section class="card" aria-labelledby="target">
+    <div class="view" id="view">
+      <video id="camera" muted playsinline autoplay aria-hidden="true" hidden></video>
+      <canvas id="overlay" aria-hidden="true"></canvas>
+      <p id="turn" aria-hidden="true" hidden></p>
+    </div>
+    <div class="readout">
+      <h2 id="target">Face NNW, look about 16° above the horizon</h2>
+      <p id="orientation" class="subtle" hidden></p>
+      <p id="status" class="subtle" role="status">Static compass · Enable camera for live guidance.</p>
+    </div>
+  </section>
+
+  <footer class="subtle">
+    <div class="controls">
+      <button id="toggle" type="button">Enable camera</button>
+      <label class="check"><input id="stars" type="checkbox"> Show star patterns</label>
+    </div>
+    <p id="star-status" hidden></p>
+    <p><a id="demo" href="?lat=69.65&lon=18.96&dl=3&dir=north&heading=330&pitch=41&stars=1&time=2026-11-27T15:00:00Z">Try the simulated view</a></p>
+  </footer>
+  <noscript>The live overlay and compass diagram need JavaScript.</noscript>
+</main>
+
+<script>
+  'use strict';
+
+  const $ = (id) => document.getElementById(id);
+  const view = $('view');
+  const video = $('camera');
+  const canvas = $('overlay');
+  const ctx = canvas.getContext('2d');
+  const toggle = $('toggle');
+  const stars = $('stars');
+  const params = new URLSearchParams(location.search);
+  const radians = (value) => value * Math.PI / 180;
+  const degrees = (value) => value * 180 / Math.PI;
+  const wrap = (value) => ((value % 360) + 360) % 360;
+  const signed = (value) => wrap(value + 180) - 180;
+  const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+  const directions = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE',
+    'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
+  const compassWord = (bearing) => directions[Math.round(bearing / 22.5) % 16];
+
+  function number(key, min, max) {
+    const raw = params.get(key);
+    if (!raw?.trim()) return null;
+    const value = Number(raw);
+    return Number.isFinite(value) && value >= min && value <= max ? value : null;
+  }
+
+  const inputLat = number('lat', -90, 90);
+  const inputLon = number('lon', -180, 180);
+  const exampleLocation = inputLat === null || inputLon === null;
+  const lat = exampleLocation ? 69.65 : inputLat;
+  const lon = exampleLocation ? 18.96 : inputLon;
+  const rawDirection = params.get('dir');
+  const dir = rawDirection === null ? 'north' : rawDirection;
+  const dl = number('dl', 0, 180) ?? (rawDirection === null && !params.has('dl') ? 3 : null);
+  const declination = number('dec', -180, 180);
+  const mockHeading = number('heading', -360, 360);
+  const mockPitch = number('pitch', -90, 90);
+  const mock = mockHeading !== null && mockPitch !== null;
+  const mockTime = Date.parse(params.get('time') ?? '');
+  const northSouth = dir === 'north' || dir === 'south';
+  const elevation = dir === 'overhead' ? 90 : northSouth && dl !== null
+    ? degrees(Math.atan2(105 - (dl * 111) ** 2 / (2 * 6371), dl * 111)) : null;
+
+  function dipoleBearing() {
+    const from = radians(lat);
+    const to = radians(80.8);
+    const deltaLon = radians(-72.7 - lon);
+    const east = Math.sin(deltaLon) * Math.cos(to);
+    const north = Math.cos(from) * Math.sin(to) - Math.sin(from) * Math.cos(to) * Math.cos(deltaLon);
+    if (Math.hypot(east, north) < 1e-8) return null;
+    return wrap(degrees(Math.atan2(east, north)) + (dir === 'south' ? 180 : 0));
+  }
+
+  const bearing = northSouth ? dipoleBearing() : null;
+  const mockPose = mock
+    ? { heading: wrap(mockHeading), pitch: mockPitch, roll: radians(number('roll', -180, 180) ?? 0) }
+    : null;
+
+  // Approximate J2000 positions in RA hours and declination degrees.
+  const patterns = [
+    { name: 'Big Dipper', points: [[12.257, 57.03], [11.897, 53.69], [11.031, 56.38],
+      [11.062, 61.75], [12.257, 57.03], [12.900, 55.96], [13.399, 54.93], [13.793, 49.31]] },
+    { name: 'Cassiopeia’s W', points: [[.153, 59.15], [.675, 56.54], [.945, 60.72], [1.430, 60.24], [1.907, 63.67]] },
+    { name: 'Orion’s Belt', points: [[5.533, -.30], [5.603, -1.20], [5.679, -1.94]] },
+  ];
+
+  function localSky(ra, dec, time) {
+    const days = time / 86400000 - 10957.5; // Days since J2000 noon UTC.
+    const hour = radians(wrap(280.46061837 + 360.98564736629 * days + lon - ra * 15));
+    const decl = radians(dec);
+    const observer = radians(lat);
+    const east = -Math.cos(decl) * Math.sin(hour);
+    const north = Math.sin(decl) * Math.cos(observer) - Math.cos(decl) * Math.cos(hour) * Math.sin(observer);
+    const up = Math.sin(decl) * Math.sin(observer) + Math.cos(decl) * Math.cos(hour) * Math.cos(observer);
+    return { azimuth: degrees(Math.atan2(east, north)), altitude: degrees(Math.atan2(up, Math.hypot(east, north))) };
+  }
+
+  let session = null;
+  let pose = mockPose;
+  let frame = 0;
+  const palette = { ink: '#f1faff', muted: '#a0b7c9', mint: '#9af2c9', star: '#b8dbff', dark: '#0b1623' };
+
+  function inPortrait() {
+    return matchMedia('(orientation: portrait)').matches;
+  }
+
+  function renderSoon() {
+    if (!frame) frame = requestAnimationFrame(render);
+  }
+
+  function textAt(label, x, y, color = palette.ink) {
+    ctx.fillStyle = color;
+    ctx.strokeStyle = palette.dark;
+    ctx.lineWidth = 3;
+    ctx.font = '600 13px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.strokeText(label, x, y);
+    ctx.fillText(label, x, y);
+  }
+
+  function line(x1, y1, x2, y2, color, width = 1) {
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.lineWidth = width;
+    ctx.strokeStyle = color;
+    ctx.stroke();
+  }
+
+  function dot(x, y, radius, color) {
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, 2 * Math.PI);
+    ctx.fillStyle = color;
+    ctx.fill();
+  }
+
+  function drawCompass(x, y) {
+    const radius = Math.min(x, y) * .62;
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, 2 * Math.PI);
+    ctx.strokeStyle = palette.muted;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    for (let step = 0; step < 16; step++) {
+      const angle = radians(step * 22.5);
+      const u = Math.sin(angle);
+      const v = -Math.cos(angle);
+      line(x + u * (radius - 6), y + v * (radius - 6), x + u * radius, y + v * radius, palette.muted);
+      if (step % 4 === 0) textAt(directions[step], x + u * (radius + 17), y + v * (radius + 17));
+    }
+    dot(x, y, 3, palette.ink);
+    if (bearing === null) {
+      if (dir === 'overhead') textAt('↑  Zenith', x, y - 24, palette.mint);
+      return;
+    }
+    const angle = radians(bearing);
+    const tipX = x + Math.sin(angle) * (radius - 10);
+    const tipY = y - Math.cos(angle) * (radius - 10);
+    line(x, y, tipX, tipY, palette.mint, 3);
+    for (const wing of [-.6, .6]) {
+      line(tipX, tipY, tipX - 13 * Math.sin(angle + wing), tipY + 13 * Math.cos(angle + wing), palette.mint, 3);
+    }
+  }
+
+  function drawOverlay(x, y, liveBearing) {
+    const pitch = radians(pose.pitch);
+    const { roll } = pose;
+    // A nominal 60° horizontal field of view. Browser video crop and optics vary.
+    const focal = x / Math.tan(radians(30));
+    const length = Math.hypot(x, y);
+    const cosRoll = Math.cos(roll);
+    const sinRoll = Math.sin(roll);
+    const horizon = focal * Math.tan(pitch);
+    const horizonX = x - horizon * sinRoll;
+    const horizonY = y + horizon * cosRoll;
+    if (Math.abs(horizon) < length) {
+      line(horizonX - length * cosRoll, horizonY - length * sinRoll,
+        horizonX + length * cosRoll, horizonY + length * sinRoll, palette.dark, 4);
+      line(horizonX - length * cosRoll, horizonY - length * sinRoll,
+        horizonX + length * cosRoll, horizonY + length * sinRoll, palette.ink, 1);
+      if (horizonY > 18 && horizonY < y * 2 - 22) textAt('Horizon', horizonX, horizonY + 14);
+    }
+
+    function project(azimuth, altitude, heading) {
+      const angle = radians(signed(azimuth - heading));
+      const alt = radians(altitude);
+      const side = Math.sin(angle) * Math.cos(alt);
+      const forward = Math.cos(angle) * Math.cos(alt);
+      const up = Math.sin(alt);
+      const depth = forward * Math.cos(pitch) + up * Math.sin(pitch);
+      if (depth < .05) return null;
+      const lift = up * Math.cos(pitch) - forward * Math.sin(pitch);
+      return {
+        x: x + focal * (side * cosRoll + lift * sinRoll) / depth,
+        y: y - focal * (lift * cosRoll - side * sinRoll) / depth,
+      };
+    }
+
+    const inFrame = (point) => point && point.x > 8 && point.x < x * 2 - 8 && point.y > 8 && point.y < y * 2 - 8;
+    const trueHeading = mock ? pose.heading : declination === null || pose.heading === null
+      ? null : wrap(pose.heading + declination);
+
+    if (stars.checked && trueHeading !== null) {
+      const time = mock && Number.isFinite(mockTime) ? mockTime : Date.now();
+      const visible = [];
+      for (const pattern of patterns) {
+        const points = pattern.points.map(([ra, dec]) => {
+          const star = localSky(ra, dec, time);
+          return star.altitude > 0 ? project(star.azimuth, star.altitude, trueHeading) : null;
+        });
+        points.forEach((point, index) => {
+          const previous = points[index - 1];
+          if (point && previous) {
+            line(previous.x, previous.y, point.x, point.y, palette.star);
+          }
+          if (inFrame(point)) dot(point.x, point.y, 2.5, palette.star);
+        });
+        const anchor = points.find(inFrame);
+        if (anchor) {
+          visible.push(pattern.name);
+          textAt(pattern.name, clamp(anchor.x, 58, x * 2 - 58), clamp(anchor.y - 12, 16, y * 2 - 15), palette.star);
+        }
+      }
+      return { visible, project, inFrame };
+    }
+    return { visible: null, project, inFrame };
+  }
+
+  function targetCopy(azimuth) {
+    if (dir === 'overhead') return 'Look overhead';
+    if (!northSouth) return 'No aurora direction supplied';
+    const face = azimuth === null ? 'Bearing unavailable'
+      : 'Face ' + compassWord(azimuth);
+    const up = elevation === null ? 'oval elevation unavailable'
+      : elevation < 0 ? 'estimated lower edge below the horizon'
+      : 'look about ' + Math.round(elevation) + '° above the horizon';
+    return face + ', ' + up;
+  }
+
+  function render() {
+    frame = 0;
+    const x = view.clientWidth / 2;
+    const y = view.clientHeight / 2;
+    const dpr = Math.min(devicePixelRatio || 1, 2);
+    const width = Math.round(x * 2 * dpr);
+    const height = Math.round(y * 2 * dpr);
+    if (canvas.width !== width || canvas.height !== height) {
+      canvas.width = width;
+      canvas.height = height;
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, x * 2, y * 2);
+
+    const active = mock || Boolean(session?.ready && pose && inPortrait());
+    const magnetic = active && !mock;
+    let azimuth = bearing;
+    if (magnetic && bearing !== null) {
+      azimuth = declination === null ? (dir === 'north' ? 0 : 180) : wrap(bearing - declination);
+    }
+
+    video.hidden = !active || mock;
+    $('turn').hidden = !active;
+    $('orientation').hidden = !active && bearing === null;
+    setText('target', targetCopy(azimuth));
+
+    if (active) {
+      const { visible, project, inFrame } = drawOverlay(x, y);
+      const offset = pose.heading === null || azimuth === null ? null : signed(azimuth - pose.heading);
+      const tilt = elevation === null || elevation < 0 ? null : elevation - pose.pitch;
+      const turn = offset === null ? '' : Math.abs(offset) <= 4 ? ''
+        : (offset < 0 ? '← Turn left ' : 'Turn right → ') + Math.round(Math.abs(offset)) + '°';
+      const lift = tilt === null || Math.abs(tilt) <= 4 ? ''
+        : (tilt > 0 ? '↑ Tilt up ' : '↓ Tilt down ') + Math.round(Math.abs(tilt)) + '°';
+      const cue = [turn, lift].filter(Boolean).join(' · ');
+      setText('turn', cue || (tilt !== null ? 'Aim steady' : 'Scan the sky'));
+      setText('orientation',
+        (pose.heading === null ? 'Heading unavailable at this tilt' : Math.round(pose.heading) % 360 + '° ' + (magnetic ? 'magnetic' : 'true'))
+        + ' · ' + Math.round(pose.pitch) + '° camera elevation'
+        + (magnetic && declination === null && azimuth !== null ? ' · Magnetic direction estimate' : ''));
+      if (elevation !== null && elevation >= 0 && (offset !== null || dir === 'overhead')) {
+        const target = project(azimuth ?? 0, elevation, pose.heading ?? 0);
+        if (inFrame(target)) {
+          dot(target.x, target.y, 7, palette.dark);
+          dot(target.x, target.y, 4, palette.mint);
+        }
+      }
+      if (stars.checked) setText('star-status', visible === null
+        ? (declination === null ? 'Add local declination (?dec=…) for star alignment.' : 'Lower the camera to recover heading for stars.')
+        : visible.length ? 'Estimated in view · ' + visible.join(' · ')
+        : 'No tracked pattern in frame. Try the Big Dipper, Cassiopeia’s W, or Orion’s Belt as you turn.');
+    } else {
+      drawCompass(x, y);
+      setText('orientation', bearing === null ? '' : Math.round(bearing) % 360 + '° true bearing');
+      if (stars.checked) setText('star-status', 'Use camera or simulated mode to see the star patterns.');
+    }
+    $('star-status').hidden = !stars.checked;
+    if (session?.ready && (pose || !inPortrait())) {
+      setText('status', active ? 'Live camera · Approximate guide' : 'Hold the phone in portrait for live guidance.');
+    }
+  }
+
+  function setText(id, value) {
+    const node = $(id);
+    if (node.textContent !== value) node.textContent = value;
+  }
+
+  function onOrientation(event) {
+    if (!session || !inPortrait()) return;
+    const { alpha, beta, gamma, webkitCompassHeading: compass, webkitCompassAccuracy: accuracy } = event;
+    if (![alpha, beta, gamma].every(Number.isFinite)) return;
+    const apple = Number.isFinite(compass);
+    if (!apple && event.absolute !== true) return;
+    if (apple && session.yawOffset === null) {
+      if (compass < 0 || (Number.isFinite(accuracy) && accuracy < 0)) return;
+      if (Math.abs(beta) > 20 || Math.abs(gamma) > 20) {
+        setText('status', 'Hold the phone flat, screen up, to set the compass. Then lift it to aim.');
+        return;
+      }
+      session.yawOffset = wrap(compass + alpha);
+    }
+
+    // Rotate the rear camera axis [0, 0, -1] from the device into the local frame.
+    const a = radians(alpha), b = radians(beta), g = radians(gamma);
+    const east = -Math.cos(a) * Math.sin(g) - Math.sin(a) * Math.sin(b) * Math.cos(g);
+    const north = -Math.sin(a) * Math.sin(g) + Math.cos(a) * Math.sin(b) * Math.cos(g);
+    const horizontal = Math.hypot(east, north);
+    pose = {
+      heading: horizontal < .05 ? null : wrap(degrees(Math.atan2(east, north)) + (apple ? session.yawOffset : 0)),
+      pitch: degrees(Math.atan2(-Math.cos(b) * Math.cos(g), horizontal)),
+      roll: Math.atan2(-Math.cos(b) * Math.sin(g), Math.sin(b)),
+    };
+    clearTimeout(session.sensorTimer);
+    renderSoon();
+  }
+
+  const stopTracks = (stream) => stream?.getTracks().forEach((track) => track.stop());
+
+  function stop(message) {
+    const previous = session;
+    if (!previous) return;
+    session = null;
+    clearTimeout(previous.sensorTimer);
+    window.removeEventListener('deviceorientationabsolute', onOrientation);
+    window.removeEventListener('deviceorientation', onOrientation);
+    stopTracks(previous.stream);
+    video.srcObject = null;
+    pose = null;
+    toggle.textContent = 'Enable camera';
+    setText('status', message);
+    renderSoon();
+  }
+
+  async function start() {
+    if (!isSecureContext || !navigator.mediaDevices?.getUserMedia || !window.DeviceOrientationEvent) {
+      setText('status', 'Live guidance needs a secure page, a rear camera and orientation sensors.');
+      return;
+    }
+    if (!inPortrait()) {
+      setText('status', 'Hold the phone in portrait before enabling the camera.');
+      return;
+    }
+    const attempt = { stream: null, yawOffset: null, sensorTimer: 0, ready: false };
+    session = attempt;
+    toggle.textContent = 'Stop camera';
+    setText('status', 'Waiting for device permissions…');
+
+    try {
+      if (typeof DeviceOrientationEvent.requestPermission === 'function') {
+        const permission = await DeviceOrientationEvent.requestPermission(true);
+        if (session !== attempt) return;
+        if (permission !== 'granted') {
+          stop('Orientation access declined. Use the static compass.');
+          return;
+        }
+      }
+    } catch {
+      if (session === attempt) stop('Orientation access unavailable. Use the static compass.');
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: false, video: { facingMode: { exact: 'environment' } },
+      });
+      if (session !== attempt) {
+        stopTracks(stream);
+        return;
+      }
+      attempt.stream = stream;
+      const track = stream.getVideoTracks()[0];
+      if (!track || track.getSettings().facingMode === 'user') {
+        stop('Rear camera unavailable. Use the static compass.');
+        return;
+      }
+      track.addEventListener('ended', () => {
+        if (session === attempt) stop('Camera disconnected. Use the static compass.');
+      });
+      video.srcObject = stream;
+      await video.play();
+      if (session !== attempt) return;
+    } catch {
+      if (session === attempt) stop('Rear camera denied or unavailable. Use the static compass.');
+      return;
+    }
+
+    attempt.ready = true;
+    setText('status', 'Waiting for compass and tilt. On iPhone, start with the screen flat and facing up.');
+    attempt.sensorTimer = setTimeout(() => {
+      stop('Compass or tilt unavailable. Use the static compass.');
+    }, 15000);
+    window.addEventListener('deviceorientationabsolute', onOrientation);
+    window.addEventListener('deviceorientation', onOrientation);
+    renderSoon();
+  }
+
+  const coordinate = (value, positive, negative) => Math.abs(value).toFixed(2) + '° ' + (value >= 0 ? positive : negative);
+  const inputLabel = rawDirection === null && !params.has('dl') ? ' · Sample oval' : ' · Supplied oval inputs';
+  setText('location', (exampleLocation ? 'Tromsø example' : coordinate(lat, 'N', 'S') + ', ' + coordinate(lon, 'E', 'W')) + inputLabel);
+  if (mock) {
+    toggle.hidden = true;
+    $('demo').hidden = true;
+    setText('status', 'Simulated heading and tilt · Approximate guide');
+  } else if (params.has('heading') || params.has('pitch')) {
+    setText('status', 'Simulation needs a valid heading and pitch. Showing the static compass.');
+  }
+
+  stars.checked = params.get('stars') === '1';
+  stars.addEventListener('change', renderSoon);
+  toggle.addEventListener('click', () => {
+    if (session) stop('Camera stopped. Use the static compass.');
+    else start();
+  });
+  new ResizeObserver(renderSoon).observe(view);
+  window.addEventListener('pagehide', () => stop('Camera stopped. Use the static compass.'));
+  renderSoon();
+</script>
+</body>
+</html>

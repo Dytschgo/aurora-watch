@@ -1,0 +1,19 @@
+[
+["Tromsø","NO"],["Alta","NO"],["Hammerfest","NO"],["Kirkenes","NO"],["Bodø","NO"],["Narvik","NO"],["Harstad","NO"],["Svolvær","NO"],["Trondheim","NO"],["Oslo","NO"],["Bergen","NO"],["Longyearbyen","SJ"],
+["Kiruna","SE"],["Abisko","SE"],["Luleå","SE"],["Umeå","SE"],["Östersund","SE"],["Stockholm","SE"],["Gothenburg","SE"],
+["Rovaniemi","FI"],["Inari","FI"],["Ivalo","FI"],["Sodankylä","FI"],["Oulu","FI"],["Kuopio","FI"],["Tampere","FI"],["Helsinki","FI"],
+["Reykjavik","IS"],["Akureyri","IS"],["Egilsstaðir","IS"],["Höfn","IS"],["Ísafjörður","IS"],
+["Nuuk","GL"],["Kangerlussuaq","GL"],["Ilulissat","GL"],["Tasiilaq","GL"],["Tórshavn","FO"],
+["Copenhagen","DK"],["Aarhus","DK"],
+["Lerwick","GB"],["Kirkwall","GB"],["Inverness","GB"],["Aberdeen","GB"],["Edinburgh","GB"],["Glasgow","GB"],["Belfast","GB"],["Newcastle upon Tyne","GB"],["Manchester","GB"],["London","GB"],["Cardiff","GB"],
+["Dublin","IE"],["Galway","IE"],["Letterkenny","IE"],
+["Tallinn","EE"],["Riga","LV"],["Vilnius","LT"],["Gdańsk","PL"],["Warsaw","PL"],["Hamburg","DE"],["Berlin","DE"],["Munich","DE"],["Amsterdam","NL"],["Brussels","BE"],["Paris","FR"],["Zurich","CH"],["Vienna","AT"],["Prague","CZ"],["Budapest","HU"],["Milan","IT"],["Rome","IT"],["Madrid","ES"],["Lisbon","PT"],["Athens","GR"],
+["Murmansk","RU"],["Arkhangelsk","RU"],["Saint Petersburg","RU"],["Moscow","RU"],["Norilsk","RU"],["Yakutsk","RU"],["Novosibirsk","RU"],
+["Yellowknife","CA"],["Whitehorse","CA"],["Dawson City","CA"],["Inuvik","CA"],["Iqaluit","CA"],["Churchill","CA","Manitoba"],["Kuujjuaq","CA"],["Fort McMurray","CA"],["Edmonton","CA"],["Calgary","CA"],["Banff","CA"],["Jasper","CA","Alberta"],["Saskatoon","CA"],["Regina","CA"],["Winnipeg","CA"],["Thunder Bay","CA"],["Sudbury","CA"],["Toronto","CA"],["Ottawa","CA"],["Montreal","CA"],["Quebec","CA"],["Halifax","CA"],["St. John's","CA"],["Vancouver","CA"],["Victoria","CA","British Columbia"],["Prince George","CA"],
+["Fairbanks","US"],["Anchorage","US"],["Utqiagvik","US"],["Coldfoot","US"],["Juneau","US"],["Seattle","US"],["Spokane","US"],["Portland","US","Oregon"],["Boise","US"],["Missoula","US"],["Bozeman","US"],["Great Falls","US","Montana"],["Fargo","US"],["Bismarck","US"],["Minneapolis","US"],["Duluth","US","Minnesota"],["Marquette","US","Michigan"],["Madison","US","Wisconsin"],["Chicago","US"],["Detroit","US"],["Cleveland","US"],["Buffalo","US","New York"],["Burlington","US","Vermont"],["Bangor","US","Maine"],["Boston","US"],["New York City","US"],["Philadelphia","US"],["Washington","US","District of Columbia"],["Denver","US"],["Salt Lake City","US"],["San Francisco","US"],["Los Angeles","US"],["Phoenix","US"],["Dallas","US"],["Atlanta","US"],["Miami","US"],["Honolulu","US"],
+["Hobart","AU"],["Launceston","AU"],["Melbourne","AU"],["Sydney","AU"],["Adelaide","AU"],["Perth","AU"],["Canberra","AU"],
+["Invercargill","NZ"],["Dunedin","NZ"],["Queenstown","NZ"],["Tekapo","NZ"],["Christchurch","NZ"],["Wellington","NZ"],["Auckland","NZ"],
+["Ushuaia","AR"],["Río Gallegos","AR"],["Buenos Aires","AR"],["Punta Arenas","CL"],["Santiago","CL"],["Stanley","FK"],["Cape Town","ZA"],
+["Tokyo","JP"],["Sapporo","JP"],["Beijing","CN"],["Harbin","CN"],["Mohe","CN"],["Seoul","KR"],["Ulaanbaatar","MN"],["Astana","KZ"],["New Delhi","IN"],["Mumbai","IN"],["Singapore","SG"],["Hong Kong","HK"],["Dubai","AE"],
+["Cairo","EG"],["Nairobi","KE"],["Mexico City","MX"],["São Paulo","BR"],["Rio de Janeiro","BR"]
+]
