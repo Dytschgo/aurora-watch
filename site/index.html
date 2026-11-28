@@ -2716,28 +2716,41 @@ function showLocStatus(msg, kind = 'warn') {
 }
 function geolocate() {
   const btn = $('geo-btn'), label = $('geo-label');
-  const done = (msg) => { btn.disabled = false; label.textContent = 'Use my location'; btn.classList.remove('spin'); if (msg) { showLocStatus(msg); $('city-search').focus(); } };
+  const originalLocation = state.loc;
+  let settled = false, guard;
+  const done = msg => {
+    if (settled) return false;
+    settled = true;
+    clearTimeout(guard);
+    btn.disabled = false;
+    label.textContent = 'Use my location';
+    if (state.loc !== originalLocation) return false;
+    if (msg) { showLocStatus(msg); $('city-search').focus(); }
+    return true;
+  };
   const mock = Q.get('geo');
   const geo = mock ? mockGeo(mock) : (navigator.geolocation || null);
   if (!geo) return done('This browser doesn’t offer location. Search for your city instead.');
-  btn.disabled = true; label.textContent = 'Finding you…'; showLocStatus('Asking your browser for your location…', 'info');
-  let settled = false;
-  const guard = setTimeout(() => { if (!settled) { settled = true; done('Your location didn’t come through in time. This page’s host may not allow location. Search for your city instead.'); } }, 9000);
+  btn.disabled = true;
+  label.textContent = 'Finding you…';
+  showLocStatus(NATIVE ? 'Waiting for your device’s location…' : 'Asking your browser for your location…', 'info');
+  // The native permission dialog can stay open longer than the GPS timeout.
+  guard = setTimeout(() => done('Finding your location took too long. Try again or search for your city.'), NATIVE ? 60_000 : 9000);
   try {
     geo.getCurrentPosition(pos => {
-      if (settled) return; settled = true; clearTimeout(guard);
-      done(null);
+      if (!done()) return;
       const { latitude, longitude, accuracy } = pos.coords;
       setCoords(latitude, longitude, accuracy);
       showLocStatus(`Using your location (accurate to about ${Math.max(1, Math.round((accuracy || 1000) / 1000))} km).`, 'info');
     }, err => {
-      if (settled) return; settled = true; clearTimeout(guard);
-      const msg = err && err.code === 1 ? 'Location access was blocked, either by your browser settings or by the site hosting this page. Search for your city instead.'
+      const denied = NATIVE ? 'Location access is off for this app. Allow Location in Android app settings or search for your city.'
+        : 'Location access was blocked, either by your browser settings or by the site hosting this page. Search for your city instead.';
+      const msg = err && err.code === 1 ? denied
         : err && err.code === 3 ? 'Finding your location took too long. Search for your city instead.'
         : 'Your device couldn’t work out where you are. Search for your city instead.';
       done(msg);
     }, { enableHighAccuracy: false, timeout: 8000, maximumAge: 10 * 60e3 });
-  } catch { settled = true; clearTimeout(guard); done('Location isn’t available here. Search for your city instead.'); }
+  } catch { done('Location isn’t available here. Search for your city instead.'); }
 }
 function mockGeo(m) {
   return { getCurrentPosition(ok, fail) {

@@ -1,4 +1,4 @@
-// After `cap add android`: camera permission, portrait-friendly defaults and the app icon.
+// After `cap add android`: permissions, portrait-friendly defaults and the app icon.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -10,6 +10,9 @@ const manifestPath = path.join(app, 'android', 'app', 'src', 'main', 'AndroidMan
 let m = fs.readFileSync(manifestPath, 'utf8');
 const perms = [
   '<uses-permission android:name="android.permission.CAMERA" />',
+  // Capacitor's WebView requests both together so Android can offer approximate location.
+  '<uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />',
+  '<uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />',
   '<uses-feature android:name="android.hardware.camera" android:required="false" />',
   '<uses-feature android:name="android.hardware.sensor.compass" android:required="false" />',
   '<uses-feature android:name="android.hardware.sensor.accelerometer" android:required="false" />',

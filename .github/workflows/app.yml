@@ -60,6 +60,12 @@ jobs:
             ./gradlew assembleDebug --no-daemon
             cp app/build/outputs/apk/debug/app-debug.apk "../AuroraWatch-$V.apk"
           fi
+      - name: Verify APK location permissions
+        run: |
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$BT/aapt2" dump permissions AuroraWatch-*.apk > "$RUNNER_TEMP/apk-permissions.txt"
+          grep -F "uses-permission: name='android.permission.ACCESS_COARSE_LOCATION'" "$RUNNER_TEMP/apk-permissions.txt"
+          grep -F "uses-permission: name='android.permission.ACCESS_FINE_LOCATION'" "$RUNNER_TEMP/apk-permissions.txt"
       - uses: actions/upload-artifact@v4
         with:
           name: AuroraWatch-apk

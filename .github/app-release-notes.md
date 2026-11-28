@@ -1,6 +1,10 @@
 **Aurora Watch for Android** combines the aurora forecast and the camera "where to look" guide in one installable app.
 
-**New in 0.3.0**
+**New in 0.3.1**
+
+Fixed **Use my location** on Android. Tap it and allow location while using the app, or choose a city manually.
+
+**Added in 0.3.0**
 
 Clear Sky Chase compares forecast clear-sky windows at public viewing spots around Tromsø. Open a spot in Google Maps to check the drive time and see directions. Chase shows when to be at the viewing spot to get 45 minutes under the forecast clear sky.
 
