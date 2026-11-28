@@ -1928,10 +1928,11 @@ function heightWords(elev) {
   if (elev == null) return 'Look low, just above the horizon.';
   if (elev < 0) return 'The lower edge may sit just below your horizon, so look as low as you can and watch for a glow.';
   const d = Math.round(elev);
-  if (elev < 10) return `Look low, about ${d}° above the horizon.`;
-  if (elev < 25) return `Look about ${d}° up, roughly a quarter of the way up the sky.`;
-  if (elev < 45) return `Look about ${d}° up, between a quarter and halfway up the sky.`;
-  return `Look high, about ${d}° up.`;
+  // A fist held at arm's length covers about 10° of sky.
+  const fists = Math.round(elev / 10), hand = fists < 1 ? 'less than a fist' : fists === 1 ? 'about one fist' : `about ${fists} fists`;
+  if (elev < 10) return `Look low, about ${d}° above the horizon (${hand} at arm's length).`;
+  if (elev < 45) return `Look about ${d}° up, ${hand} above the horizon at arm's length.`;
+  return `Look high, about ${d}° up, more than halfway to straight overhead.`;
 }
 function drawCompass(g, active) {
   const ticks = Array.from({ length: 16 }, (_, i) => { const a = rad(i * 22.5), r1 = i % 4 ? 49 : 45; return `<line x1="${60 + Math.sin(a) * r1}" y1="${60 - Math.cos(a) * r1}" x2="${60 + Math.sin(a) * 53}" y2="${60 - Math.cos(a) * 53}" stroke="var(--line)" stroke-width="${i % 4 ? 1.5 : 2.5}"/>`; }).join('');
@@ -2484,6 +2485,8 @@ void main() {
 
 /* ---------- Location handling ---------- */
 const TERRITORY = { SJ: 'Svalbard', GL: 'Greenland', FO: 'Faroe Islands', FK: 'Falkland Islands', HK: 'Hong Kong', AX: 'Åland', IM: 'Isle of Man' };
+// Admin region + country/territory for the search list, without repeats ("Svalbard, Svalbard").
+function placeDetail(c) { return [c.admin, c.country || TERRITORY[c.cc]].filter((x, i, a) => x && x !== c.name && a.indexOf(x) === i).join(', '); }
 function cityLabel(c) {
   const region = c.cc === 'US' && c.admin ? c.admin : c.country || TERRITORY[c.cc] || c.admin || '';
   return region && region !== c.name ? `${c.name}, ${region}` : c.name;
@@ -2591,7 +2594,7 @@ function searchLocal(q) {
 }
 function renderList(q, extraNote) {
   const ul = $('city-list');
-  const items = options.map((c, i) => `<li role="option" id="opt-${i}" data-i="${i}" aria-selected="${i === active}">${esc(c.name)}<small>${esc([c.admin, c.country || TERRITORY[c.cc]].filter(Boolean).join(', '))}${c.live ? ' · live search' : ''}</small></li>`);
+  const items = options.map((c, i) => `<li role="option" id="opt-${i}" data-i="${i}" aria-selected="${i === active}">${esc(c.name)}<small>${esc(placeDetail(c))}${c.live ? ' · live search' : ''}</small></li>`);
   if (!q && options.length) items.unshift(`<li class="note" role="presentation">Popular aurora spots</li>`);
   if (q && !options.length) items.push(`<li class="note" role="presentation">No match for “${esc(q)}”. Try a nearby larger city.</li>`);
   if (extraNote) items.push(`<li class="note" role="presentation">${esc(extraNote)}</li>`);

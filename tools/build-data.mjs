@@ -4,6 +4,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const OUT = process.argv[2];
+// Keep in sync with TERRITORY in site/index.html (the app falls back to it for older snapshots).
+const TERRITORY = { SJ: 'Svalbard', GL: 'Greenland', FO: 'Faroe Islands', FK: 'Falkland Islands', HK: 'Hong Kong', AX: 'Åland', IM: 'Isle of Man' };
 fs.mkdirSync(path.join(OUT, 'data'), { recursive: true });
 const SWPC = 'https://services.swpc.noaa.gov';
 
@@ -135,7 +137,7 @@ else {
       if (region) hits = hits.filter(h => (h.admin1 || '').includes(region)).concat(hits);
       const h = hits[0];
       if (!h) { console.error('no match', name, cc); continue; }
-      cities.push({ id: h.id, name: h.name, admin: h.admin1 || '', country: h.country || ({ SJ: 'Svalbard', GL: 'Greenland', FO: 'Faroe Islands', FK: 'Falkland Islands', HK: 'Hong Kong' })[cc] || '', cc, lat: +h.latitude.toFixed(3), lon: +h.longitude.toFixed(3), tz: h.timezone, pop: h.population || 0 });
+      cities.push({ id: h.id, name: h.name, admin: h.admin1 || '', country: h.country || TERRITORY[cc] || '', cc, lat: +h.latitude.toFixed(3), lon: +h.longitude.toFixed(3), tz: h.timezone, pop: h.population || 0 });
     } catch (e) { console.error('geo', name, e.message); }
     await new Promise(r => setTimeout(r, 120));
   }
