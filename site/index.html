@@ -2616,7 +2616,10 @@ function onSearchInput() {
       try {
         const r = await getJSON(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q.trim())}&count=6&language=en&format=json`, 4000, { mode: 'cors' });
         if (seq !== searchSeq) return;
-        const extra = (r.results || []).filter(h => h.timezone && !options.some(o => o.id === h.id)).map(h => ({ id: h.id, name: h.name, admin: h.admin1 || '', country: h.country || '', cc: h.country_code, lat: h.latitude, lon: h.longitude, tz: h.timezone, live: true }));
+        // Skip results that would read identically to one already listed (same name and region line).
+        const seen = new Set(options.map(o => `${o.name}|${placeDetail(o)}`));
+        const extra = (r.results || []).filter(h => h.timezone && !options.some(o => o.id === h.id)).map(h => ({ id: h.id, name: h.name, admin: h.admin1 || '', country: h.country || '', cc: h.country_code, lat: h.latitude, lon: h.longitude, tz: h.timezone, live: true }))
+          .filter(o => { const k = `${o.name}|${placeDetail(o)}`; if (seen.has(k)) return false; seen.add(k); return true; });
         if (extra.length) { state.hasLive = true; options = options.concat(extra).slice(0, 8); if (active < 0) active = 0; renderList(q); }
       } catch { /* blocked: keep local results */ }
     }, 350);
