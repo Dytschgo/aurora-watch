@@ -18,6 +18,9 @@ function ruleOut(row, budget) {
     case 'already-here': return 'This spot is already close to your start.';
     case 'unplowed': return 'Winter parking is unplowed. Check access locally.';
     case 'route-unknown': return 'A current road time is unavailable.';
+    case 'future-route': return 'Road time could not be verified for the planned departure.';
+    case 'past-departure': return 'The checked departure has passed. Refresh to check again.';
+    case 'start-unknown': return 'The forecast at your start is too uncertain during this window to recommend a drive.';
     case 'no-route': return 'No usable road route was found.';
     case 'restricted': return 'Route includes a ferry or a road restriction.';
     case 'over-budget': return `${row.drive} min by road exceeds your ${budget} min budget.`;
@@ -33,10 +36,10 @@ function judgement(plan) {
   const lead = plan.recommendation;
   if (lead?.spot) {
     const { depart, arrival, leaveBy, end } = lead.window;
-    const close = leaveBy - plan.now < 10 * 60e3 && depart - plan.now < 5 * 60e3;
-    const departure = depart - plan.now >= 5 * 60e3 ? `Leave around ${time(depart)}` : 'Leave now';
+    const close = leaveBy - plan.now < 10 * 60e3 && depart <= plan.now;
+    const departure = depart > plan.now ? `Leave around ${time(depart)}` : 'Leave now';
     return ['go', close ? `Leave now for ${name(lead)}` : `Clearer skies at ${name(lead)}`,
-      `${departure} to be ready to look around ${time(arrival)}. Last useful departure ${time(leaveBy)}. Forecast clear until ${time(end)}.`];
+      `${departure} to be ready to look around ${time(arrival)}. Estimated latest departure ${time(leaveBy)}. Forecast clear until ${time(end)}.`];
   }
   if (lead) return ['stay', 'Stay here', `Clear and dark ${range(lead.window.arrival, lead.window.end)} in the forecast.`];
   if (plan.home.reason === 'unknown-sky' && !plan.home.hours.some(h => ['clear', 'obscured'].includes(h.state))) {
@@ -63,8 +66,8 @@ function timing(row, plan) {
   const w = row.window;
   if (!w) return ruleOut(row, plan.budget);
   if (!row.spot) return `Clear and dark ${range(w.arrival, w.end)} · ${w.viewingMinutes} min here.`;
-  const departure = w.depart - plan.now >= 5 * 60e3 ? `Leave around ${time(w.depart)}` : 'Leave now';
-  return `${departure} to be ready to look around ${time(w.arrival)}. <strong>Leave by ${time(w.leaveBy)} at the latest.</strong> Forecast clear until ${time(w.end)}.`;
+  const departure = w.depart > plan.now ? `Leave around ${time(w.depart)}` : 'Leave now';
+  return `${departure} to be ready to look around ${time(w.arrival)}. <strong>Estimated latest departure ${time(w.leaveBy)}.</strong> Forecast clear until ${time(w.end)}.`;
 }
 
 function freshness(row, now) {
@@ -92,7 +95,13 @@ function spotCard(row, plan) {
     <p class="cs-when">${timing(row, plan)}</p>
     ${track(row, plan.now)}
     ${w ? `<p class="note">At ${time(w.arrival)} · ${esc(readings)}</p>` : ''}
-    ${s ? `<div class="cs-acts">${external('Directions', directionsUrl(s, plan.home.point), 'cs-directions')} ${external('Road status', ROAD_STATUS)} ${s.camera ? external(s.camera.label, s.camera.url) : ''}</div>` : ''}
+    ${s ? `<details id="cs-route-${row.id}" data-spot-detail="${row.id}-route">
+      <summary>Checked directions</summary>
+      <p class="note">${row.road.departAt == null ? 'Road time checked for leaving now.' : `Road time checked for ${time(row.road.departAt)}.`} Recheck if you change your departure.</p>
+      <ol class="cs-steps">${row.road.steps.map(step => `<li>${esc(step)}</li>`).join('')}</ol>
+      <div class="cs-acts">${external('Compare in Google Maps', directionsUrl(s, plan.home.point))} ${external('Road status', ROAD_STATUS)} ${s.camera ? external(s.camera.label, s.camera.url) : ''}</div>
+      <p class="note">Google Maps may choose another route. Recheck the ETA before leaving.</p>
+    </details>` : ''}
     <p class="note">${esc(freshness(row, plan.now))}</p>
     <details data-spot-detail="${row.id}"><summary>${s ? 'Spot details' : 'Forecast details'}</summary>
       ${s ? `<p>${esc(s.access)} Allow ${s.walkMinutes} min to park and walk. ${external('Access guide', s.source)}</p><p class="note num">${s.lat.toFixed(4)}, ${s.lon.toFixed(4)}</p>` : ''}
@@ -121,6 +130,7 @@ export function initChase({ clockNow, sunAltitude, aurora, readBudget, saveBudge
   const compare = $('cs-compare');
   let budget = [30, 60, 90].includes(readBudget()) ? readBudget() : 60;
   let loc, data, pending = false, started = false, revision = 0, lastKey = '';
+  let activeSpotId = null;
   let progressText = '';
   let checkedMinute = null, lastDecision = null, rendered = '', renderedOut = '';
   card.querySelector(`input[value="${budget}"]`).checked = true;
@@ -151,11 +161,9 @@ export function initChase({ clockNow, sunAltitude, aurora, readBudget, saveBudge
     write('cs-word', title);
     write('cs-sub', detail);
     const go = $('cs-go');
-    const activeSpot = !pending && plan?.recommendation?.spot;
-    if (!activeSpot && document.activeElement === go) $('cs-check').focus();
-    go.hidden = !activeSpot;
-    if (activeSpot) go.href = directionsUrl(activeSpot, plan.home.point);
-    else go.removeAttribute('href');
+    activeSpotId = pending ? null : plan?.recommendation?.spot?.id ?? null;
+    if (!activeSpotId && document.activeElement === go) $('cs-check').focus();
+    go.hidden = !activeSpotId;
     const display = Boolean(plan && !pending);
     compare.hidden = !display;
     $('cs-dismissed').hidden = !display || !plan.ruledOut.length;
@@ -204,7 +212,7 @@ export function initChase({ clockNow, sunAltitude, aurora, readBudget, saveBudge
     progressText = '';
     paint(true);
     try {
-      const next = await loadChase(loc, { refresh: force, onProgress: (checked, total) => {
+      const next = await loadChase(loc, { refresh: force, clockNow, altitude: sunAltitude, onProgress: (checked, total) => {
         if (own !== revision || checked >= total) return;
         progressText = `Checked ${checked} of ${total} locations. Checking the remaining forecasts and routes.`;
         write('cs-sub', progressText);
@@ -220,6 +228,13 @@ export function initChase({ clockNow, sunAltitude, aurora, readBudget, saveBudge
     }
   }
   $('cs-check').addEventListener('click', () => check(started));
+  $('cs-go').addEventListener('click', () => {
+    if (!activeSpotId) return;
+    const route = $('cs-route-' + activeSpotId);
+    if (!route) return;
+    compare.open = route.open = true;
+    route.querySelector('summary').focus();
+  });
   $('cs-origin').addEventListener('click', pickOrigin);
   $('cs-budget').addEventListener('change', event => {
     budget = Number(event.target.value);

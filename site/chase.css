@@ -37,6 +37,7 @@ body.night .chase .cs-primary { color: var(--accent); background: var(--bg); }
 .cs-segment[data-sky="view"] { border: 2px solid var(--fg); }
 .cs-acts { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; }
 .cs-acts a { min-block-size: 44px; display: inline-flex; align-items: center; font-weight: 600; }
-.cs-acts .cs-directions { padding-inline: 12px; border: 1px solid var(--accent); border-radius: 9px; text-decoration: none; }
+.cs-steps { margin-block: 8px; padding-inline-start: 24px; overflow-wrap: anywhere; }
+.cs-steps li + li { margin-block-start: 4px; }
 .cs-out li { border-block-start: 1px solid var(--line); padding-block: 8px; }
 .cs-pro .tl th[scope="row"] { white-space: normal; min-inline-size: 110px; }

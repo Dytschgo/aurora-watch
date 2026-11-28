@@ -23,7 +23,7 @@ function coverage(query, point, meps) {
     if (field === 'time') continue;
     rows.push(`${field}.${field}[21][1][1]`);
     for (let i = 0; i < 21; i++) {
-      const obscured = point === PILOT || i >= 3;
+      const obscured = point === PILOT || (point.id === 'otertun' ? i < 2 || i >= 5 : i >= 3);
       const v = field === 'precipitation_amount' || field === 'fog_area_fraction' ? 0 : obscured ? .96 : .05;
       rows.push(`[${i}][0]${meps ? '[0]' : ''}, ${v}`);
     }
@@ -50,6 +50,7 @@ test('a chase compares arrival windows on a narrow screen and withdraws estimate
 
   const forecastPoints = { nordic: 0, meps: 0 };
   let roadChecks = 0, offline = false;
+  const scheduled = [];
   let finishOtertun;
   const otertunPending = new Promise(resolve => { finishOtertun = resolve; });
   await page.route('**/*', async request => {
@@ -67,10 +68,17 @@ test('a chase compares arrival windows on a narrow screen and withdraws estimate
       const [a, b] = u.searchParams.get('Stops').split(';').map(s => s.split(',').map(Number));
       const spot = routes.find(s => Math.abs(s.lat - b[1]) < .001);
       if (spot.id === 'otertun') await otertunPending;
+      const start = u.searchParams.get('StartTime');
+      if (start) scheduled.push(start);
+      const totalTime = spot.id === 'telegrafbukta' ? 36 : start ? 89 : 75;
       return request.fulfill({ json: {
         externalApiStatus: null, routes: [{
-          statistic: { totalTime: spot.id === 'telegrafbukta' ? 36 : 75, totalLength: 3000, ferryCount: '0' },
-          isObstructed: false, features: [{ geometry: { type: 'LineString', coordinates: [a, b] }, properties: {} }]
+          statistic: { totalTime, totalLength: 3000, ferryCount: '0',
+            arrivalTimeWithDelays: start ? new Date(instant + (35 + totalTime) * 60e3).toISOString() : undefined },
+          isObstructed: false, features: [{
+            geometry: { type: 'LineString', coordinates: [a, b] },
+            properties: { maneuverText: spot.id === 'telegrafbukta' ? '{Kv} Follow Kvaløyvegen' : '{E8} Continue on the E8' }
+          }]
         }]
       } });
     }
@@ -88,9 +96,11 @@ test('a chase compares arrival windows on a narrow screen and withdraws estimate
   finishOtertun();
   await page.locator('#cs-word').getByText('Clearer skies at Telegrafbukta').waitFor();
   const beach = page.locator('[data-spot="telegrafbukta"]');
-  assert.match(await beach.innerText(), /Leave by 21:34/);
-  assert.match(await page.locator('#cs-sub').innerText(), /Leave now to be ready to look around 21:41\. Last useful departure 21:34/);
-  const maps = new URL(await beach.getByRole('link', { name: 'Directions' }).getAttribute('href'));
+  assert.match(await beach.innerText(), /Estimated latest departure 21:34/);
+  assert.match(await page.locator('#cs-sub').innerText(), /Leave now to be ready to look around 21:41\. Estimated latest departure 21:34/);
+  await page.getByRole('button', { name: 'Show checked directions' }).click();
+  await beach.getByText('Follow Kvaløyvegen', { exact: true }).waitFor();
+  const maps = new URL(await beach.getByRole('link', { name: 'Compare in Google Maps' }).getAttribute('href'));
   assert.equal(maps.hostname, 'www.google.com');
   assert.equal(maps.searchParams.get('origin'), `${PILOT.lat},${PILOT.lon}`);
   assert.equal(maps.searchParams.get('destination'), `${SPOTS[0].lat},${SPOTS[0].lon}`);
@@ -102,14 +112,20 @@ test('a chase compares arrival windows on a narrow screen and withdraws estimate
       return label.backgroundColor !== radio.backgroundColor && label.backgroundColor !== label.color;
     }), true, `Directions is legible in ${colorScheme} mode`);
   }
-  assert.equal(roadChecks, 2);
+  assert.equal(roadChecks, 3);
+  assert.deepEqual(scheduled, ['20261128213500']);
   assert.equal(await page.locator('#chase').evaluate(el => el.scrollWidth <= el.clientWidth), true);
   await page.getByText('Ruled out (2)', { exact: true }).click();
   await page.getByText(/Winter parking is unplowed/).waitFor();
-  await page.getByText(/75 min by road exceeds/).waitFor();
+  await page.getByText(/89 min by road exceeds/).waitFor();
   await page.getByRole('radio', { name: '30 min' }).check();
   await page.locator('#cs-word').getByText('No worthwhile chase').waitFor();
-  assert.equal(roadChecks, 2);
+  assert.equal(roadChecks, 3);
+  await page.getByRole('radio', { name: '90 min' }).check();
+  const otertun = page.locator('[data-spot="otertun"]');
+  assert.match(await otertun.innerText(), /Leave around 21:35 to be ready to look around 23:14/);
+  await otertun.getByText('Checked directions', { exact: true }).click();
+  await otertun.getByText(/Road time checked for 21:35/).waitFor();
   await page.getByRole('radio', { name: '60 min' }).check();
   await page.locator('#cs-word').getByText('Clearer skies at Telegrafbukta').waitFor();
   if (process.env.CHASE_SCREENSHOT) await page.screenshot({ path: process.env.CHASE_SCREENSHOT });
@@ -118,8 +134,8 @@ test('a chase compares arrival windows on a narrow screen and withdraws estimate
   await page.addInitScript(() => Object.defineProperty(navigator, 'onLine', { get: () => false }));
   await page.reload();
   await page.locator('#cs-word').getByText('You’re offline').waitFor();
-  assert.equal(await page.getByRole('link', { name: 'Directions', exact: true }).count(), 0);
-  assert.equal(roadChecks, 2);
+  assert.equal(await page.getByText('Checked directions', { exact: true }).count(), 0);
+  assert.equal(roadChecks, 3);
 
   await page.locator('#geo-btn').click();
   await page.locator('#loc-status').getByText(/Location access was blocked/).waitFor();

@@ -9,6 +9,7 @@ const CLEAR = 0.35;
 const FOG = 0.15;
 const WET = 0.1;
 const DARK = -12;
+const MAX_FOG_AGE = 4 * H;
 const norwayMonth = new Intl.DateTimeFormat('en', { month: 'numeric', timeZone: PILOT.tz });
 
 function accessRestricted(spot, time) {
@@ -19,7 +20,7 @@ function fresh(time, stamp, age) {
   return Number.isFinite(stamp) && stamp <= time + 5 * M && time - stamp <= age;
 }
 
-export async function loadChase(loc, { refresh = false, onProgress } = {}) {
+export async function loadChase(loc, { refresh = false, onProgress, clockNow = Date.now, altitude } = {}) {
   if (!inPilot(loc)) return null;
   const requestedAt = Date.now();
   const restricted = new Set(SPOTS.filter(spot => accessRestricted(spot, requestedAt)).map(spot => spot.id));
@@ -36,10 +37,21 @@ export async function loadChase(loc, { refresh = false, onProgress } = {}) {
     read(loadSky(loc, refresh)).then(progress),
     Promise.all(SPOTS.map(async spot => {
       if (restricted.has(spot.id)) return { spot, sky: null, road: null };
-      const [sky, road] = await Promise.all([
+      const [sky, current] = await Promise.all([
         read(loadSky(spot, refresh)),
-        read(loadRoad(loc, spot, refresh))
+        read(loadRoad(loc, spot, { refresh }))
       ]);
+      let road = current;
+      if (current && !current.reason && !current.fallback && altitude) {
+        const now = clockNow();
+        const travel = (current.minutes + spot.walkMinutes) * M;
+        const { window } = planWindow(skyIntervals(sky, spot, now, altitude), now, travel);
+        if (window && window.depart > now) {
+          const departAt = Math.ceil(window.depart / M) * M;
+          road = await read(loadRoad(loc, spot, { refresh, departAt }));
+          if (!road || road.reason === 'no-route' || road.fallback) road = { reason: 'future-route' };
+        }
+      }
       return progress({ spot, sky, road });
     }))
   ]);
@@ -50,7 +62,7 @@ function skyIntervals(sky, point, now, altitude) {
   const start = Math.floor(now / H) * H;
   const primary = sky?.nordic, secondary = sky?.meps;
   const usable = fresh(now, primary?.issued, MAX_WEATHER_AGE) && !primary?.fallback;
-  const layersUsable = fresh(now, secondary?.issued, 8 * H) && !secondary?.fallback;
+  const layersUsable = fresh(now, secondary?.issued, MAX_FOG_AGE) && !secondary?.fallback;
   const n = new Map(primary?.hours.map(hour => [hour.t, hour]));
   const m = new Map((layersUsable ? secondary.hours : []).map(hour => [hour.t, hour]));
   return Array.from({ length: CHASE_HOURS + 1 }, (_, i) => {
@@ -86,14 +98,15 @@ function clearWindows(hours) {
   return windows;
 }
 
-function planWindow(hours, now, travel) {
-  const earliest = now + travel;
+function planWindow(hours, now, travel, checkedDeparture = null) {
+  const start = Math.max(now, checkedDeparture ?? now);
+  const earliest = start + travel;
   const windows = clearWindows(hours).map(w => ({ ...w, end: Math.min(w.end, now + CHASE_HOURS * H) }));
   const next = windows.find(w => w.end - Math.max(w.start, earliest) >= MIN_VIEW);
   if (!next) return { window: null, short: windows.find(w => w.end > now) || null };
   const arrival = Math.max(next.start, earliest);
   return {
-    window: { ...next, arrival, depart: arrival - travel, leaveBy: next.end - MIN_VIEW - travel,
+    window: { ...next, arrival, depart: checkedDeparture == null ? arrival - travel : start, leaveBy: next.end - MIN_VIEW - travel,
       viewingMinutes: Math.floor((next.end - arrival) / M) },
     short: null
   };
@@ -105,9 +118,9 @@ function weatherReason(hours) {
   return 'cloudy';
 }
 
-function option(id, point, sky, now, altitude, travel) {
+function option(id, point, sky, now, altitude, travel, checkedDeparture = null) {
   const hours = skyIntervals(sky, point, now, altitude);
-  const { window, short } = planWindow(hours, now, travel);
+  const { window, short } = planWindow(hours, now, travel, checkedDeparture);
   const footing = hours.find(h => h.t === Math.floor((window?.arrival ?? now) / H) * H) || hours[0];
   return {
     id, point, hours, window, short, footing, cloudIssued: sky?.nordic?.issued ?? null,
@@ -123,21 +136,25 @@ export function planChase(data, { now = Date.now(), budget = 60, altitude, offli
   const alternatives = data.spots.map(({ spot, sky, road }) => {
     const drive = road?.minutes ?? null;
     const travel = drive == null ? null : (drive + spot.walkMinutes) * M;
-    const row = { ...option(spot.id, spot, sky, now, altitude, travel ?? 0), spot, road, drive };
+    const row = { ...option(spot.id, spot, sky, now, altitude, travel ?? 0, road?.departAt), spot, road, drive };
     let reason = row.reason;
     if (distanceKm(data.loc, spot) < 0.3) reason = 'already-here';
     else if (accessRestricted(spot, row.window?.arrival ?? now)) reason = 'unplowed';
-    else if (offline || !road || road.fallback || !fresh(now, road.checked, MAX_ROUTE_AGE)) reason = 'route-unknown';
+    else if (offline || !road || road.fallback) reason = 'route-unknown';
+    else if (road.reason === 'future-route') reason = 'future-route';
+    else if (!fresh(now, road.checked, MAX_ROUTE_AGE)) reason = 'route-unknown';
     else if (road.reason) reason = road.reason;
     else if (drive > budget) reason = 'over-budget';
+    else if (road.departAt != null && now >= road.departAt + M) reason = 'past-departure';
+    else if (row.window && road.departAt == null && row.window.depart > now) reason = 'future-route';
+    else if (row.window && home.hours.some(hour => hour.t < row.window.arrival + MIN_VIEW &&
+      hour.t + H > row.window.arrival && !['clear', 'obscured', 'light'].includes(hour.state))) reason = 'start-unknown';
     return { ...row, reason, window: reason === 'ready' ? row.window : null };
   });
   const ranked = alternatives.filter(row => row.window).sort((a, b) =>
     a.window.arrival - b.window.arrival || b.window.viewingMinutes - a.window.viewingMinutes || a.drive - b.drive
   );
-  const best = ranked.find(row => home.hours
-    .filter(hour => hour.t < row.window.arrival + MIN_VIEW && hour.t + H > row.window.arrival)
-    .every(hour => ['clear', 'obscured', 'light'].includes(hour.state)));
+  const best = ranked[0];
   const better = best && (!home.window || (
     best.window.arrival <= home.window.arrival && best.window.viewingMinutes >= home.window.viewingMinutes + 30
   ) || (
