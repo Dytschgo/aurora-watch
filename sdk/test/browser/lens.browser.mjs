@@ -95,6 +95,16 @@ test('lens session in a real browser', { skip: !chromePath && 'Chrome not found 
     assert.equal(s.c, 'live');
   });
 
+  await t.test('simulation sets its own status and clears it', async () => {
+    await ev('T.make({}); L.simulate({ heading: 330, pitch: 14 }); T.sleep(60)');
+    let s = await st();
+    assert.equal(s.m, 'simulated'); assert.equal(s.c, 'simulated');
+    await ev('L.simulate(null); T.sleep(60)');
+    s = await st();
+    assert.equal(s.m, 'static'); assert.equal(s.c, 'static');
+    assert.equal(await ev('L.elements.video.tabIndex'), -1, 'video is not a tab stop');
+  });
+
   await t.test('screen readers get the cue as words', async () => {
     await ev('T.make({ timeoutMs: 0 }); true');
     await ev('L.start()');

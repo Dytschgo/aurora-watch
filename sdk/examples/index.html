@@ -76,7 +76,7 @@
 
   lens.on('change', (s) => {
     $('target').textContent = s.target.text;
-    $('status').textContent = s.mode === 'simulated' ? 'Simulated heading and tilt · Approximate guide' : s.status.message;
+    $('status').textContent = s.status.message;
     $('pose').textContent = s.pose
       ? `${s.pose.heading == null ? 'Heading unavailable at this tilt' : Math.round(s.pose.heading) % 360 + '° ' + (s.mode === 'live' ? 'magnetic' : 'true')} · ${Math.round(s.pose.pitch)}° camera elevation`
         + (s.target.magneticEstimate ? ' · Magnetic direction estimate' : '')

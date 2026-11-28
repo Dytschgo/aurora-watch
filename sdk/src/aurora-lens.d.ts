@@ -33,7 +33,7 @@ export interface Theme {
 
 export interface StatusMessage {
   code:
-    | 'static' | 'requesting' | 'calibrate-flat' | 'lift' | 'waiting' | 'live' | 'stale' | 'rotate-portrait'
+    | 'static' | 'requesting' | 'calibrate-flat' | 'lift' | 'waiting' | 'live' | 'stale' | 'simulated' | 'rotate-portrait'
     | 'unsupported' | 'insecure' | 'denied' | 'front-only' | 'timeout' | 'stopped' | 'ended';
   message: string;
 }

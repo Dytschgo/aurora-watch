@@ -507,12 +507,12 @@ body.night .nearby { background: var(--surface); }
       <div class="plan-head"><h2 id="plan-h">Right now</h2><p class="plan-sub" id="plan-sub"></p><button type="button" class="link-btn" id="plan-jump" hidden>Show this hour below</button></div>
       <ul class="facts" id="s-facts" aria-label="Conditions"></ul>
       <div class="look-block">
-        <h3 class="look-title">Where to look</h3>
+        <h3 class="look-title" id="look-title">Where to look</h3>
         <div class="look">
           <svg class="compass" id="compass" viewBox="0 0 120 120" aria-hidden="true"></svg>
           <div class="look-text"><p class="look-main" id="look-main"></p><p class="look-sub" id="look-sub"></p></div>
         </div>
-        <button type="button" class="cam-btn" id="cam-btn" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>Open camera guide</button>
+        <button type="button" class="cam-btn" id="cam-btn" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>Aim with camera</button>
       </div>
     </section>
     <p class="nearby" id="s-near" hidden></p>
@@ -1901,7 +1901,8 @@ function lookGuide(h, loc) {
   if (dir && dir !== 'overhead') {
     if (h.aur.near) km = h.aur.near.dl * 111;
     else { const kp = h.aur.row ? h.aur.row.kp : 3; const mAbs = Math.abs(isNum(loc.mlat) ? loc.mlat : magLat(loc.lat, loc.lon)); km = Math.max(1, (66.5 - 2 * kp) - mAbs + 1.5) * 111; }
-    elev = Math.max(2, deg(Math.atan2(105 - km * km / (2 * 6371), km)));
+    // Same geometry as the Aurora Lens SDK (ovalElevation): 105 km lower edge, spherical curvature, no clamp.
+    elev = deg(Math.atan2(105 - km * km / (2 * 6371), km));
   }
   const idx = Math.round(bearing / 22.5) % 16;
   return { dir, bearing, elev, gap: elev == null ? null : km / 111, word: POINTS[idx], short: POINTS_SHORT[idx] };
@@ -1923,6 +1924,7 @@ function strengthText(a) {
   return 'Very faint; a camera may pick it up.';
 }
 function heightWords(elev) {
+  if (elev != null && elev < 0) return 'The lower edge may sit just below your horizon, so look as low as you can and watch for a glow.';
   if (elev == null || elev < 12) return 'Look low, just above the horizon.';
   if (elev < 30) return 'Look about a third of the way up the sky.';
   return 'Look high, more than halfway up.';
@@ -1964,7 +1966,7 @@ function renderSimple(loc, hours, h0) {
   const q = windowDoubts(win, hours, true);
   const isGo = win && win.run.some(x => x.v === 'go');
   if (nowGood) { $('plan-h').textContent = isGo ? 'Go now' : 'Worth a look now'; $('plan-sub').textContent = [`${isGo ? 'Good' : 'Possible'} until ${tShort(win.end, tz)}`].concat(q).join(' · '); }
-  else if (win) { $('plan-h').textContent = `${isGo ? 'Best time to look' : 'Possible window'}: ${dayLabel(win.start, tz)} ${tRange(win.start, win.end, tz)}`; $('plan-sub').textContent = [win.run.length > 3 ? `Best forecast around ${tShort(focus.t, tz)}` : `${tShort(focus.t, tz)} forecast`].concat(q).join(' · '); }
+  else if (win) { $('plan-h').textContent = `${isGo ? 'Best time to look' : 'Possible window'}: ${dayLabel(win.start, tz)} ${tRange(win.start, win.end, tz)}`; $('plan-sub').textContent = (win.run.length > 3 ? [`Best forecast around ${tShort(focus.t, tz)}`] : []).concat(q).join(' · '); }
   else { $('plan-h').textContent = 'Right now'; $('plan-sub').textContent = ''; }
   const pj = $('plan-jump'); pj.hidden = !(win && !nowGood); pj.dataset.i = focus ? String(focus.i) : ''; if (focus) pj.textContent = `Jump to the ${tShort(focus.t, tz)} forecast`;
 
@@ -1996,6 +1998,7 @@ function renderSimple(loc, hours, h0) {
   if (!active) main = 'No viewing hours in the forecast';
   else { drawCompass(g, true); if (g.dir === 'overhead') { main = 'Look straight up'; sub = strengthText(focus.aur); } else { main = `Face ${g.word}`; sub = `${heightWords(g.elev)} ${strengthText(focus.aur)}`; } }
   $('look-main').textContent = main; $('look-sub').textContent = sub; $('look-sub').hidden = !sub;
+  $('look-title').textContent = !active ? 'Where to look' : focus === h0 ? 'Where to look now' : `Where to look, ${when(focus.t, tz)}`;
   camGuide = active ? { lat: loc.lat, lon: loc.lon, dir: g.dir || (loc.lat >= 0 ? 'north' : 'south'), gap: g.gap, label: loc.label.split(',')[0], when: focus === h0 ? 'now' : when(focus.t, tz) } : null;
   $('cam-btn').hidden = !(CAM_OK && active);
   if (CAM_OK && active) loadLens().catch(() => { $('cam-btn').hidden = true; });
@@ -2646,13 +2649,22 @@ function loadLens() {
 function camDialog() {
   let d = $('cam-dlg'); if (d) return d;
   d = document.createElement('dialog'); d.id = 'cam-dlg'; d.className = 'cam-dlg'; d.setAttribute('aria-labelledby', 'cam-h');
-  d.innerHTML = `<div class="cam-top"><h2 id="cam-h">Camera guide</h2><button type="button" class="icon-btn" id="cam-close" aria-label="Close camera"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  d.innerHTML = `<div class="cam-top"><h2 id="cam-h">Aim with camera</h2><button type="button" class="icon-btn" id="cam-close" aria-label="Close camera"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
     <div class="cam-view" id="cam-view"></div>
     <div class="cam-foot"><p class="cam-target" id="cam-target"></p><p class="cam-status" id="cam-status" role="status"></p>
       <button type="button" class="cam-btn" id="cam-toggle">Start camera</button>
       <p class="cam-note">A rough guide: phone compasses can be 10° or more off near metal or a magnetic case.</p></div>`;
   document.body.append(d);
   $('cam-close').addEventListener('click', () => d.close());
+  // Keep Tab inside the dialog (browsers otherwise let focus reach the page or browser chrome).
+  d.addEventListener('keydown', e => {
+    if (e.key !== 'Tab') return;
+    const f = [...d.querySelectorAll('button, [href], input, [tabindex]:not([tabindex="-1"])')].filter(x => !x.hidden && !x.disabled && x.offsetParent !== null);
+    if (!f.length) return;
+    const first = f[0], last = f[f.length - 1];
+    if (e.shiftKey && (document.activeElement === first || !d.contains(document.activeElement))) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && (document.activeElement === last || !d.contains(document.activeElement))) { e.preventDefault(); first.focus(); }
+  });
   d.addEventListener('close', () => { if (camLens) camLens.destroy(); camLens = null; const b = $('cam-btn'); if (b && !b.hidden) b.focus(); });
   $('cam-toggle').addEventListener('click', () => {
     if (!camLens) return;

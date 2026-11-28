@@ -79,7 +79,7 @@ function targetText(direction, bearing, elevation) {
   if (direction === 'overhead') return 'Look overhead';
   if (direction !== 'north' && direction !== 'south') return 'No aurora direction supplied';
   const face = bearing === null ? 'Bearing unavailable' : `Face ${compassWord(bearing)}`;
-  const up = elevation === null ? 'oval elevation unavailable'
+  const up = elevation === null ? 'height above the horizon unknown'
     : elevation < 0 ? 'estimated lower edge below the horizon'
       : `look about ${Math.round(elevation)}° above the horizon`;
   return `${face}, ${up}`;
@@ -409,9 +409,9 @@ export function createAuroraLens(container, options = {}) {
   root.style.cssText = 'position:relative;display:grid;width:100%;height:100%;overflow:hidden;';
   const video = doc.createElement('video');
   video.muted = true; video.playsInline = true; video.autoplay = true;
-  video.setAttribute('playsinline', ''); video.setAttribute('aria-hidden', 'true'); video.hidden = true;
+  video.setAttribute('playsinline', ''); video.setAttribute('aria-hidden', 'true'); video.hidden = true; video.tabIndex = -1;
   const canvas = doc.createElement('canvas');
-  canvas.setAttribute('aria-hidden', 'true');
+  canvas.setAttribute('aria-hidden', 'true'); canvas.tabIndex = -1;
   const cue = doc.createElement('p');
   cue.className = 'aurora-lens-cue'; cue.setAttribute('aria-hidden', 'true'); cue.hidden = true;
   cue.style.cssText = 'align-self:start;justify-self:center;z-index:1;margin:.75rem;padding:.3rem .7rem;border-radius:.5rem;'
@@ -602,7 +602,12 @@ export function createAuroraLens(container, options = {}) {
     /** Update any option (lat, lon, latGap, direction, declination, stars, fov…). */
     set(next) { opts = { ...opts, ...next }; updateSession(); schedule(); },
     /** Drive the overlay without sensors: { heading (true), pitch, roll?, time? }. Pass null to end. */
-    simulate(p) { sim = p ? { heading: p.heading == null ? null : wrap(p.heading), pitch: p.pitch, roll: p.roll || 0, time: p.time } : null; schedule(); },
+    simulate(p) {
+      sim = p ? { heading: p.heading == null ? null : wrap(p.heading), pitch: p.pitch, roll: p.roll || 0, time: p.time } : null;
+      if (sim) setStatus('simulated', 'Simulated heading and tilt · Approximate guide');
+      else if (statusMsg.code === 'simulated') { setStatus('static', 'Static compass. Start the camera for live guidance.'); updateSession(); }
+      schedule();
+    },
     /** Forget the iPhone compass anchor (hold flat again to re-set). */
     recalibrate() { tracker.recalibrate(); pose = null; updateSession(); schedule(); },
     on(type, fn) { if (!listeners.has(type)) listeners.set(type, []); listeners.get(type).push(fn); return () => lens.off(type, fn); },

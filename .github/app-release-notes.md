@@ -3,7 +3,7 @@
 **Install on Android**
 1. On your phone, download `AuroraWatch-<version>.apk` below.
 2. Open it. If Android asks, allow "Install unknown apps" for your browser or Files app.
-3. Open Aurora Watch. When the forecast shows a viewing window, tap **Open camera guide** in the "Where to look" card and allow camera access.
+3. Open Aurora Watch. When the forecast shows a viewing window, tap **Aim with camera** in the "Where to look" card and allow camera access.
 
 **iPhone:** Apple doesn't allow installing apps outside the App Store. Instead, open https://dytschgo.github.io/aurora-watch/ in Safari and tap Share → **Add to Home Screen**. It's the same app, with the same camera button.
 

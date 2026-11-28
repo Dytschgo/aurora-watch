@@ -108,7 +108,7 @@ The `change` state has these fields:
 }
 ```
 
-`status.code` is one of `static`, `requesting`, `calibrate-flat`, `lift`, `waiting`, `live`, `stale`, `rotate-portrait`, `unsupported`, `insecure`, `denied`, `front-only`, `timeout`, `stopped` or `ended`.
+`status.code` is one of `static`, `requesting`, `calibrate-flat`, `lift`, `waiting`, `live`, `stale`, `simulated`, `rotate-portrait`, `unsupported`, `insecure`, `denied`, `front-only`, `timeout`, `stopped` or `ended`.
 
 When the phone has no compass heading (lying flat, or pointing straight up or down), the cue asks the user to lift the phone, and bearing-dependent marks are hidden rather than drawn against a guessed north.
 

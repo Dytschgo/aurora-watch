@@ -8,7 +8,7 @@ A mobile-first aurora forecast with a camera "where to look" guide.
 
 ## Install on your phone
 
-The forecast and the camera guide come as one app. When the forecast shows a viewing window, tap **Open camera guide** in the "Where to look" card.
+The forecast and the camera guide come as one app. When the forecast shows a viewing window, tap **Aim with camera** in the "Where to look" card.
 
 - **Android:** download `AuroraWatch-<version>.apk` from [Releases](https://github.com/Dytschgo/aurora-watch/releases) and open it. You may need to allow "Install unknown apps".
 - **iPhone:** open https://dytschgo.github.io/aurora-watch/ in Safari, then tap Share → **Add to Home Screen**.
